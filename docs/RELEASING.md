@@ -80,7 +80,7 @@ With the GitHub CLI: `gh secret set LICHESS_TOKEN`. The token never goes into th
    git push origin main v0.4.0
    ```
 
-   Pushed a tag before bumping the version? Delete the draft release on GitHub (if the workflow made one), then move the tag to the bump commit:
+   Pushed a tag before bumping the version, or need to rebuild an unpublished release? Move the tag to the right commit. The workflow replaces any draft an earlier run left for that tag, and refuses a tag whose release is already published:
 
    ```sh
    git push origin :refs/tags/v0.4.0
@@ -88,7 +88,7 @@ With the GitHub CLI: `gh secret set LICHESS_TOKEN`. The token never goes into th
    git push origin main v0.4.0
    ```
 
-3. Wait for the **Release** workflow. It builds universal lc0, the macOS app and the DMG, and the Windows installer, signs the update bundles, and creates a draft release with:
+3. Wait for the **Release** workflow. It builds universal lc0, the macOS app and the DMG, and the Windows installer, signs the update bundles, and adds them to one draft release (created first, by the `create-release` job) with:
    - `Grandie.Chess_<version>_universal.dmg` for new installs on macOS
    - `Grandie-Chess.dmg`, the same DMG under a fixed name for the download link
    - `Grandie.Chess_universal.app.tar.gz` and its `.sig` for the macOS updater

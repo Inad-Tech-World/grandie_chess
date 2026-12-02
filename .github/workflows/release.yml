@@ -45,8 +45,38 @@ jobs:
             exit 1
           fi
 
-  release-macos:
+  # The one draft both builds add to. It's created here, before the builds:
+  # left to the builds, two that finish at the same moment each create their
+  # own draft (it happened with v0.3.2).
+  create-release:
     needs: check-version
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      - name: Create the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$TAG\")]")
+          if [ "$(jq '[.[] | select(.draft | not)] | length' <<<"$existing")" != 0 ]; then
+            echo "::error::$TAG is already published. Bump the version for a new release (docs/RELEASING.md)."
+            exit 1
+          fi
+          # Drafts left by an earlier run for this tag are replaced.
+          for old in $(jq -r '.[].id' <<<"$existing"); do
+            echo "Deleting the earlier draft $old"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$old"
+          done
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Grandie Chess $TAG" \
+            -f body="$RELEASE_BODY" -F draft=true -F prerelease=false --jq .id)
+          echo "Created draft $id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  release-macos:
+    needs: create-release
     runs-on: macos-15
     timeout-minutes: 120
     steps:
@@ -117,6 +147,9 @@ jobs:
           # (src-tauri/build.rs). Never in the repository.
           GRANDIE_LICHESS_TOKEN: ${{ secrets.LICHESS_TOKEN }}
         with:
+          # Upload to the draft made by create-release. The tag name is still
+          # needed for the download URLs in latest.json.
+          releaseId: ${{ needs.create-release.outputs.id }}
           tagName: ${{ github.ref_name }}
           releaseName: Grandie Chess ${{ github.ref_name }}
           releaseBody: ${{ env.RELEASE_BODY }}
@@ -136,7 +169,7 @@ jobs:
           gh release upload "${{ github.ref_name }}" "$RUNNER_TEMP/Grandie-Chess.dmg" --clobber
 
   release-windows:
-    needs: check-version
+    needs: create-release
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
@@ -175,6 +208,9 @@ jobs:
           # (src-tauri/build.rs). Never in the repository.
           GRANDIE_LICHESS_TOKEN: ${{ secrets.LICHESS_TOKEN }}
         with:
+          # Upload to the draft made by create-release. The tag name is still
+          # needed for the download URLs in latest.json.
+          releaseId: ${{ needs.create-release.outputs.id }}
           tagName: ${{ github.ref_name }}
           releaseName: Grandie Chess ${{ github.ref_name }}
           releaseBody: ${{ env.RELEASE_BODY }}
@@ -193,8 +229,8 @@ jobs:
           cp "${installers[0]}" release-upload/Grandie-Chess-Setup.exe
           gh release upload "${{ github.ref_name }}" release-upload/Grandie-Chess-Setup.exe --clobber
 
-  # Both jobs add to the same draft. Catch the rare case where they raced and
-  # created two drafts, or one overwrote the other's latest.json entry.
+  # Both jobs add to the same draft. Catch the rare case where they updated
+  # latest.json at the same moment and one overwrote the other's entry.
   check-release:
     needs: [release-macos, release-windows]
     runs-on: ubuntu-latest
