@@ -14,6 +14,8 @@ interface EnginePanelProps {
   onPlayLine: (pv: string[]) => void;
   /** The coach plays this line on the board and explains it. */
   onExplainLine?: (line: AnalysisLine) => void;
+  /** The coach is preparing a demonstration: "Why?" waits for it. */
+  coachBusy?: boolean;
 }
 
 function Wdl({ line }: { line: AnalysisLine }) {
@@ -45,7 +47,7 @@ function pvText(fen: string, san: string[]): string {
   return parts.join(" ");
 }
 
-export function EnginePanel({ tabId, fen, onPlayLine, onExplainLine }: EnginePanelProps) {
+export function EnginePanel({ tabId, fen, onPlayLine, onExplainLine, coachBusy }: EnginePanelProps) {
   const engines = useEngines((s) => s.engines);
   const tab = useEngines((s) => s.tabs[tabId]) ?? DEFAULT_TAB_ENGINES;
   const lines = useEngines((s) => s.lines);
@@ -147,6 +149,7 @@ export function EnginePanel({ tabId, fen, onPlayLine, onExplainLine }: EnginePan
                     type="button"
                     className="engine-why"
                     aria-label={`Why line ${line.multipv}?`}
+                    disabled={coachBusy}
                     onClick={(e) => {
                       e.stopPropagation();
                       onExplainLine(line);

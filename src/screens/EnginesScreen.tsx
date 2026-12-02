@@ -10,6 +10,7 @@ import { useSettings } from "../stores/settings";
 import { isMac } from "../lib/platform";
 import { useDebouncedField } from "../lib/useDebouncedField";
 import { CoachSelect } from "../settings/CoachSelect";
+import { SkeletonRows } from "../layout/Loading";
 
 /** The coach an engine powers, if any. */
 function coachOf(e: EngineConfig): string | null {
@@ -193,7 +194,7 @@ export function EnginesScreen() {
               Backend: <b>{backendLabel}</b>
               {info && ` · ${isMac ? `${info.arch === "aarch64" ? "Apple Silicon" : "Intel"} Mac` : `Windows (${info.arch === "aarch64" ? "Arm64" : "x64"})`}`}
             </Text>
-            {!info?.lc0Path && (
+            {info && !info.lc0Path && (
               <Text size="sm" c="red" mt={4}>
                 The lc0 engine binary is missing from this build.
               </Text>
@@ -310,6 +311,11 @@ export function EnginesScreen() {
           </Group>
           {installing && <Progress value={downloadFraction(progress["stockfish"]) * 100} size="xs" mb={6} />}
           <Card withBorder radius="lg" p={0}>
+            {engines.length === 0 && (
+              <div style={{ padding: 16 }}>
+                <SkeletonRows rows={2} height={30} label="Loading engines" />
+              </div>
+            )}
             <Table verticalSpacing="sm" horizontalSpacing="md">
               <Table.Tbody>
                 {engines.map((e) => {
@@ -365,20 +371,28 @@ export function EnginesScreen() {
           <Text size="xs" c="dimmed" mb="xs">
             The selected network is used for full-strength play, hints and analysis.
           </Text>
-          <Card withBorder radius="lg" p={0}>
-            <Table verticalSpacing="sm" horizontalSpacing="md">
-              <Table.Tbody>{leela.map((n) => row(n, true))}</Table.Tbody>
-            </Table>
+          <Card withBorder radius="lg" p={networks.length ? 0 : "md"}>
+            {networks.length ? (
+              <Table verticalSpacing="sm" horizontalSpacing="md">
+                <Table.Tbody>{leela.map((n) => row(n, true))}</Table.Tbody>
+              </Table>
+            ) : (
+              <SkeletonRows rows={3} height={30} label="Loading networks" />
+            )}
           </Card>
         </div>
         <div>
           <Text fw={600} mb={6}>
             Maia networks (human-like opponents)
           </Text>
-          <Card withBorder radius="lg" p={0}>
-            <Table verticalSpacing="sm" horizontalSpacing="md">
-              <Table.Tbody>{maia.map((n) => row(n, false))}</Table.Tbody>
-            </Table>
+          <Card withBorder radius="lg" p={networks.length ? 0 : "md"}>
+            {networks.length ? (
+              <Table verticalSpacing="sm" horizontalSpacing="md">
+                <Table.Tbody>{maia.map((n) => row(n, false))}</Table.Tbody>
+              </Table>
+            ) : (
+              <SkeletonRows rows={4} height={30} label="Loading networks" />
+            )}
           </Card>
         </div>
       </Stack>

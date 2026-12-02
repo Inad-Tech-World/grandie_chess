@@ -1,8 +1,17 @@
 import { useEffect, useState } from "react";
 import { Alert, Group, Loader, SegmentedControl, Text, Tooltip } from "@mantine/core";
 import { commands, type ExplorerResult, type Side } from "../lib/api";
+import { LoadingBlock } from "../layout/Loading";
 
 export type ExplorerSource = "mine" | "database" | "lichess" | "masters";
+
+/** What the explorer is waiting for, per source. Lichess can take seconds. */
+const SOURCE_WAIT: Record<ExplorerSource, string> = {
+  mine: "Searching your games…",
+  database: "Searching the database…",
+  lichess: "Asking Lichess… this can take a few seconds.",
+  masters: "Asking the Lichess masters database…",
+};
 
 interface Props {
   fen: string;
@@ -60,9 +69,12 @@ export function ExplorerPanel({ fen, color, onPlay, source, onSourceChange }: Pr
   return (
     <div className="panel" style={{ padding: 12 }} aria-label="Opening explorer">
       <Group justify="space-between" mb={8}>
-        <Text fw={600} size="sm">
-          Explorer
-        </Text>
+        <Group gap={6}>
+          <Text fw={600} size="sm">
+            Explorer
+          </Text>
+          {loading && result && <Loader size={12} className="loading-in" aria-label="Updating" />}
+        </Group>
         <SegmentedControl
           size="xs"
           value={source}
@@ -85,7 +97,7 @@ export function ExplorerPanel({ fen, color, onPlay, source, onSourceChange }: Pr
           <Text size="xs">{error}</Text>
         </Alert>
       )}
-      {loading && !result && <Loader size="sm" />}
+      {loading && !result && <LoadingBlock minHeight={90} label={SOURCE_WAIT[source]} />}
       {result && result.moves.length === 0 && !error && (
         <Text size="xs" c="dimmed">
           No games reached this position{source === "mine" ? " in your games" : ""}.

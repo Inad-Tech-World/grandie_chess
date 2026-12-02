@@ -18,6 +18,7 @@ import { LEGENDS_ID, useMasters } from "../masters/store";
 export function MastersScreen() {
   const { selected, study, select } = useMasters();
   const [players, setPlayers] = useState<MasterPlayer[]>([]);
+  const [playersLoaded, setPlayersLoaded] = useState(false);
   /** Player id -> import phase (null while still downloading). */
   const [downloading, setDownloading] = useState<Record<string, string | null>>({});
   const [importOpen, setImportOpen] = useState(false);
@@ -26,6 +27,7 @@ export function MastersScreen() {
     const r = await commands.mastersPlayers();
     if (r.status === "ok") setPlayers(r.data);
     else notifyError("Couldn't load the masters", r.error);
+    setPlayersLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -65,7 +67,7 @@ export function MastersScreen() {
 
   return (
     <div className="masters-screen">
-      <PlayerList players={players} downloading={downloading} onDownload={(id) => void download(id)} onRemove={(id) => void remove(id)} onImport={() => setImportOpen(true)} />
+      <PlayerList players={players} loading={!playersLoaded} downloading={downloading} onDownload={(id) => void download(id)} onRemove={(id) => void remove(id)} onImport={() => setImportOpen(true)} />
       <div className="masters-main">
         {study ? (
           <StudyView key={`${study.gameId}`} study={study} />

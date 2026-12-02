@@ -7,16 +7,19 @@ import { IconDots, IconDownload, IconFileImport, IconSearch, IconStar, IconTrash
 import type { MasterPlayer } from "../bindings";
 import { downloadFraction, useDownloads } from "../stores/downloads";
 import { LEGENDS_ID, useMasters } from "./store";
+import { SkeletonRows } from "../layout/Loading";
 
 interface Props {
   players: MasterPlayer[];
+  /** The list is still being read. */
+  loading?: boolean;
   downloading: Record<string, string | null>;
   onDownload: (id: string) => void;
   onRemove: (id: string) => void;
   onImport: () => void;
 }
 
-export function PlayerList({ players, downloading, onDownload, onRemove, onImport }: Props) {
+export function PlayerList({ players, loading, downloading, onDownload, onRemove, onImport }: Props) {
   const { selected, select } = useMasters();
   const [query, setQuery] = useState("");
   const progress = useDownloads((s) => s.progress);
@@ -57,6 +60,11 @@ export function PlayerList({ players, downloading, onDownload, onRemove, onImpor
             </div>
           </Group>
         </UnstyledButton>
+        {loading && (
+          <div style={{ padding: "10px 12px" }}>
+            <SkeletonRows rows={8} height={40} gap={10} label="Loading players" />
+          </div>
+        )}
         {shown.map((p) => {
           const job = `masters:${p.id}`;
           const phase = downloading[p.id];

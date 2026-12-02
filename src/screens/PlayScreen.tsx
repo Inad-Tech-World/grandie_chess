@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Group, Loader, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
+import { Alert, Button, Group, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { IconArrowBackUp, IconBulb, IconDeviceFloppy, IconFlag, IconHeartHandshake, IconMicroscope, IconRefresh } from "@tabler/icons-react";
 import { notifications } from "@mantine/notifications";
@@ -20,6 +20,7 @@ import { useCoachBoard } from "../coach/useCoachBoard";
 import { announce, sanToSpeech } from "../coach/speech";
 import { CLASS_STYLE } from "../lib/score";
 import type { CoachVerdict, VoiceCommand } from "../bindings";
+import { ScreenLoading } from "../layout/Loading";
 
 export function PlayScreen({ sessionId }: { sessionId: number }) {
   const snap = usePlay((s) => s.snapshots[sessionId]);
@@ -32,6 +33,16 @@ export function PlayScreen({ sessionId }: { sessionId: number }) {
   const coachBoard = useCoachBoard(coachOwner);
   const coachMode = usePlay((s) => s.coachModes[sessionId] ?? "off");
   const [verdict, setVerdict] = useState<{ verdict: CoachVerdict; san: string } | null>(null);
+  // Actions that wait for the engine or the database, shown on their buttons.
+  const [busy, setBusy] = useState<"hint" | "draw" | "review" | null>(null);
+  const busyWhile = async (what: "hint" | "draw" | "review", fn: () => Promise<unknown>) => {
+    setBusy(what);
+    try {
+      await fn();
+    } finally {
+      setBusy(null);
+    }
+  };
   // Bumped by every coach check and takeback: a verdict that arrives after
   // the move was taken back (or after a newer move) is dropped.
   const coachCheckId = useRef(0);
@@ -115,13 +126,7 @@ export function PlayScreen({ sessionId }: { sessionId: number }) {
     [snap],
   );
 
-  if (!snap) {
-    return (
-      <Group justify="center" h="100%">
-        <Loader />
-      </Group>
-    );
-  }
+  if (!snap) return <ScreenLoading label="Loading the game…" />;
 
   const fen = shownPly === total ? snap.position.fen : shownPly === 0 ? snap.startFen : snap.moves[shownPly - 1].fen;
   const lastMove = shownPly === 0 ? null : snap.moves[shownPly - 1].uci;
@@ -337,14 +342,14 @@ export function PlayScreen({ sessionId }: { sessionId: number }) {
         {!finished ? (
           <SimpleGrid cols={2} spacing={8}>
             <Tooltip label="Show a suggestion from full-strength Leela">
-              <Button variant="default" leftSection={<IconBulb size={16} />} disabled={!userTurn || !live} onClick={() => void hint()}>
+              <Button variant="default" leftSection={<IconBulb size={16} />} disabled={!userTurn || !live} loading={busy === "hint"} onClick={() => void busyWhile("hint", hint)}>
                 Hint
               </Button>
             </Tooltip>
             <Button variant="default" leftSection={<IconArrowBackUp size={16} />} disabled={!snap.canTakeback} onClick={() => void takeback()}>
               Takeback
             </Button>
-            <Button variant="default" leftSection={<IconHeartHandshake size={16} />} disabled={!snap.canOfferDraw} onClick={() => void offerDraw()}>
+            <Button variant="default" leftSection={<IconHeartHandshake size={16} />} disabled={!snap.canOfferDraw} loading={busy === "draw"} onClick={() => void busyWhile("draw", offerDraw)}>
               Draw
             </Button>
             <Button variant="default" color="red" leftSection={<IconFlag size={16} />} onClick={resign}>
@@ -354,7 +359,7 @@ export function PlayScreen({ sessionId }: { sessionId: number }) {
         ) : (
           <Stack gap={8}>
             <Group grow gap={8}>
-              <Button leftSection={<IconMicroscope size={16} />} onClick={() => void review()}>
+              <Button leftSection={<IconMicroscope size={16} />} loading={busy === "review"} onClick={() => void busyWhile("review", review)}>
                 Review game
               </Button>
               <Button variant="default" leftSection={<IconRefresh size={16} />} onClick={rematch}>

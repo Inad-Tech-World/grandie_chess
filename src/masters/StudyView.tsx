@@ -19,6 +19,7 @@ import { usePositionInfo } from "../lib/usePositionInfo";
 import { useCoach } from "../stores/coach";
 import { useSettings } from "../stores/settings";
 import { shortName, useMasters, type Study, type StudyMode } from "./store";
+import { EMPTY_FEN } from "../layout/Loading";
 
 export const OWNER = "masters";
 
@@ -259,7 +260,7 @@ export function StudyView({ study }: { study: Study }) {
             onMove={guess}
           />
         ) : (
-          <Loader />
+          <Board fen={EMPTY_FEN} orientation={study.masterColor ?? "white"} turn="white" size={size} loading="Loading the game…" coordinates={settings.showCoordinates} />
         )}
       </div>
 

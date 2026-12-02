@@ -1,6 +1,7 @@
 import { Button, Group, Image, Stack, Text, Title } from "@mantine/core";
 import { IconMicroscope, IconPlayerPlay } from "@tabler/icons-react";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { BusyIndicator } from "./Loading";
 import { Sidebar } from "./Sidebar";
 import { TabBar } from "./TabBar";
 import { useApp } from "../stores/app";
@@ -72,6 +73,7 @@ export function Shell() {
           </ErrorBoundary>
         </div>
       </main>
+      <BusyIndicator />
     </div>
   );
 }

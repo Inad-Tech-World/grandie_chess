@@ -21,6 +21,8 @@ interface ReviewPanelProps {
   onExplain?: (move: MoveReview) => void;
   /** The coach walks through the key moments. */
   onWalkGame?: () => void;
+  /** The coach is preparing a demonstration: its buttons show it. */
+  coachBusy?: boolean;
 }
 
 const ROWS: { cls: MoveClass; key: keyof SideSummary }[] = [
@@ -153,7 +155,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
           </Text>
           <Group gap={6} mt={8}>
             {props.onExplain && (
-              <Button size="xs" variant="filled" color="teal" leftSection={<IconSchool size={14} />} onClick={() => props.onExplain!(currentMove)}>
+              <Button size="xs" variant="filled" color="teal" leftSection={<IconSchool size={14} />} loading={props.coachBusy} onClick={() => props.onExplain!(currentMove)}>
                 Explain on the board
               </Button>
             )}
@@ -178,7 +180,7 @@ export function ReviewPanel(props: ReviewPanelProps) {
               Key moments
             </Text>
             {props.onWalkGame && (
-              <Button size="compact-xs" variant="light" color="teal" leftSection={<IconSchool size={12} />} onClick={props.onWalkGame}>
+              <Button size="compact-xs" variant="light" color="teal" leftSection={<IconSchool size={12} />} disabled={props.coachBusy} onClick={props.onWalkGame}>
                 Coach me through them
               </Button>
             )}

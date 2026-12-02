@@ -9,6 +9,7 @@ import { useAnalysis } from "../stores/analysis";
 import { usePlay } from "../stores/play";
 import { stopTabEngines, useEngines } from "../stores/engines";
 import { useReviews } from "../stores/reviews";
+import { withBusy } from "../stores/busy";
 
 export function openNewGame() {
   const existing = useApp.getState().tabs.find((t) => t.kind === "new-game");
@@ -42,7 +43,7 @@ export function openAnalysis(tree: GameTree = emptyTree(), title?: string, curre
 export async function openAnalysisFromPgn(pgn: string, title?: string, opts: OpenOptions & { atStart?: boolean } = {}) {
   let parsed;
   try {
-    parsed = await commands.pgnParse(pgn);
+    parsed = await withBusy("Reading the game…", () => commands.pgnParse(pgn));
   } catch (e) {
     notifyError("Could not read the PGN", e);
     return;
@@ -62,7 +63,8 @@ export async function openPgnFiles() {
   const paths = Array.isArray(selected) ? selected : [selected];
   for (const path of paths) {
     try {
-      const parsed = await unwrap(commands.pgnReadFile(path));
+      const name = path.split(/[\\/]/).pop() ?? "the file";
+      const parsed = await withBusy(`Opening ${name}…`, () => unwrap(commands.pgnReadFile(path)));
       parsed.games.slice(0, 20).forEach((g) => openAnalysis(g));
       if (parsed.games.length > 20) {
         notifications.show({
@@ -83,7 +85,7 @@ export async function savePgnText(pgn: string, suggestedName: string) {
   const path = await save({ defaultPath: suggestedName.replace(/[/:]/g, "-"), filters: [{ name: "PGN", extensions: ["pgn"] }] });
   if (!path) return;
   try {
-    await unwrap(commands.fileWriteText(path, pgn));
+    await withBusy("Saving…", () => unwrap(commands.fileWriteText(path, pgn)));
     notifications.show({ title: "Saved", message: path, color: "green" });
   } catch (e) {
     notifyError("Could not save", e);
@@ -160,7 +162,7 @@ export async function copyFen() {
 /** Open a database game in an analysis tab (with its stored review, if any). */
 export async function openDbGame(id: number) {
   try {
-    const game = await unwrap(commands.dbGame(id));
+    const game = await withBusy("Opening the game…", () => unwrap(commands.dbGame(id)));
     const orientation: Side = game.row.userColor === "black" ? "black" : "white";
     openAnalysis(game.tree, undefined, 0, { gameId: id, review: game.review, orientation });
   } catch (e) {

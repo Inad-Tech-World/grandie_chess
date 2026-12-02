@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader } from "@mantine/core";
 import { Chessground } from "@lichess-org/chessground";
 import type { Api } from "@lichess-org/chessground/api";
 import type { Config } from "@lichess-org/chessground/config";
@@ -33,6 +34,8 @@ export interface BoardProps {
   circles?: Circle[];
   /** The coach is demonstrating on this board (shown with a ring). */
   coaching?: boolean;
+  /** Waiting for the position: a dimmed overlay with a spinner and this text. */
+  loading?: string | null;
   premove?: boolean;
   coordinates?: boolean;
   animationMs?: number;
@@ -171,6 +174,12 @@ export function Board(props: BoardProps) {
     <div className={props.coaching ? "board-box coaching" : "board-box"} style={{ width: props.size, height: props.size }} data-coaching={props.coaching ? "true" : undefined}>
       <div ref={el} style={{ width: "100%", height: "100%" }} />
       {promotion && <PromotionPicker color={promotion.color} onChoose={choosePromotion} />}
+      {props.loading && (
+        <div className="board-loading" role="status" aria-live="polite">
+          <Loader size="sm" color="white" />
+          <span>{props.loading}</span>
+        </div>
+      )}
     </div>
   );
 }

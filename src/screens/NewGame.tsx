@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Badge, Button, Card, Group, Modal, NumberInput, Progress, SegmentedControl, Select, Stack, Switch, Text, TextInput, Title } from "@mantine/core";
+import { Badge, Button, Card, Group, Modal, NumberInput, Progress, SegmentedControl, Select, Skeleton, Stack, Switch, Text, TextInput, Title } from "@mantine/core";
 import { IconChessKing, IconChessKingFilled, IconArrowsShuffle, IconPlayerPlay } from "@tabler/icons-react";
 import { commands, notifyError, unwrap, type OpponentLevel, type PlaySetup, type SideChoice, type TimeControl } from "../lib/api";
 import { formatBytes, formatTimeControl } from "../lib/format";
@@ -7,6 +7,7 @@ import { deviceName } from "../lib/platform";
 import { useApp } from "../stores/app";
 import { downloadFraction, useDownloads } from "../stores/downloads";
 import { usePlay } from "../stores/play";
+import { LoadingInline } from "../layout/Loading";
 
 type OpponentType = "maia" | "leela" | "full";
 
@@ -74,6 +75,8 @@ export function NewGame({ tabId }: { tabId: string }) {
   const { networks, progress, refresh, download } = useDownloads();
 
   const [strength, setStrength] = useState<number | null>(null);
+  // Reserve the recommendation's line until it's known, so the form doesn't jump.
+  const [strengthLoaded, setStrengthLoaded] = useState(false);
 
   useEffect(() => {
     commands
@@ -84,6 +87,7 @@ export function NewGame({ tabId }: { tabId: string }) {
     void commands.progressSummary().then((r) => {
       const last = r.status === "ok" ? r.data.strength[r.data.strength.length - 1] : undefined;
       if (last?.rating) setStrength(last.rating);
+      setStrengthLoaded(true);
     });
   }, [refresh]);
 
@@ -177,9 +181,10 @@ export function NewGame({ tabId }: { tabId: string }) {
       <Title order={2} mb={4}>
         New game
       </Title>
-      <Text c="dimmed" mb={recommended ? "sm" : "lg"}>
+      <Text c="dimmed" mb={recommended || !strengthLoaded ? "sm" : "lg"}>
         Choose an opponent at your level. Every game is saved and can be reviewed afterwards.
       </Text>
+      {!strengthLoaded && <Skeleton className="loading-in" height={22} width={420} mb="lg" aria-label="Estimating your strength" />}
       {recommended && strength !== null && (
         <Group mb="lg" gap="xs">
           <Text size="sm">
@@ -213,7 +218,8 @@ export function NewGame({ tabId }: { tabId: string }) {
           <Text size="sm" c="dimmed" mt="sm">
             {OPPONENT_INFO[setup.type]}
           </Text>
-          {setup.type === "maia" && (
+          {setup.type !== "full" && levels.length === 0 && <Skeleton className="loading-in" mt="md" height={36} radius="md" aria-label="Loading opponents" />}
+          {setup.type === "maia" && levels.length > 0 && (
             <SegmentedControl
               mt="md"
               fullWidth
@@ -222,7 +228,7 @@ export function NewGame({ tabId }: { tabId: string }) {
               data={maiaLevels.map((l) => ({ value: l.id, label: String(l.elo) }))}
             />
           )}
-          {setup.type === "leela" && (
+          {setup.type === "leela" && levels.length > 0 && (
             <SegmentedControl
               mt="md"
               fullWidth
@@ -317,9 +323,15 @@ export function NewGame({ tabId }: { tabId: string }) {
         </Card>
 
         <Group justify="space-between">
-          <Text size="sm" c="dimmed">
-            {level?.name ?? "Leela"} · {formatTimeControl(timeControl)} · {setup.side === "random" ? "random colour" : `you play ${setup.side}`}
-          </Text>
+          {starting ? (
+            <LoadingInline label={`Starting ${level?.name ?? "the engine"}… loading its network can take a few seconds.`} />
+          ) : levels.length === 0 ? (
+            <LoadingInline label="Loading opponents…" />
+          ) : (
+            <Text size="sm" c="dimmed">
+              {level?.name ?? "Leela"} · {formatTimeControl(timeControl)} · {setup.side === "random" ? "random colour" : `you play ${setup.side}`}
+            </Text>
+          )}
           <Button size="md" leftSection={<IconPlayerPlay size={18} />} loading={starting} disabled={!!fenError || levels.length === 0} onClick={() => void start()}>
             Play
           </Button>

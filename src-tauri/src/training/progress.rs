@@ -119,6 +119,19 @@ fn user_score(user_color: &str, result: &str) -> Option<f64> {
 
 const ROLLING: usize = 10;
 const LEVEL_ROLLING: usize = 5;
+/// Points kept per chart: more can't be seen on screen, and tens of thousands
+/// (one per imported game) are slow to send and to draw.
+const CHART_POINTS: usize = 300;
+
+/// Evenly spaced points from a long series, always keeping the first and the
+/// last (the current value).
+fn thin<T: Clone>(points: Vec<T>, max: usize) -> Vec<T> {
+    if points.len() <= max || max < 2 {
+        return points;
+    }
+    let last = points.len() - 1;
+    (0..max).map(|i| points[i * last / (max - 1)].clone()).collect()
+}
 
 pub fn summary(conn: &Connection, catalog: &Catalog, now: i64) -> Result<ProgressSummary> {
     // All decided games the user played, oldest first.
@@ -253,7 +266,7 @@ pub fn summary(conn: &Connection, catalog: &Catalog, now: i64) -> Result<Progres
         .iter()
         .filter_map(|l| {
             let points = level_points.remove(&l.level)?;
-            Some(LevelSeries { level: l.level.clone(), name: l.name.clone(), elo: l.elo, points })
+            Some(LevelSeries { level: l.level.clone(), name: l.name.clone(), elo: l.elo, points: thin(points, CHART_POINTS) })
         })
         .collect();
 
@@ -284,11 +297,11 @@ pub fn summary(conn: &Connection, catalog: &Catalog, now: i64) -> Result<Progres
         totals,
         levels,
         level_series,
-        strength,
+        strength: thin(strength, CHART_POINTS),
         quality,
         weakest_openings: weakest,
         puzzle_rating: puzzles::rating(conn)?,
-        puzzle_history: attempts.into_iter().map(|(at, rating, _)| RatingPoint { at: at as f64, rating }).collect(),
+        puzzle_history: thin(attempts.into_iter().map(|(at, rating, _)| RatingPoint { at: at as f64, rating }).collect(), CHART_POINTS),
     })
 }
 
@@ -297,6 +310,16 @@ mod tests {
     use super::*;
     use crate::db::open_memory;
     use rusqlite::params;
+
+    #[test]
+    fn thins_long_series_keeping_both_ends() {
+        let v: Vec<u32> = (0..37_733).collect();
+        let t = thin(v, 300);
+        assert_eq!(t.len(), 300);
+        assert_eq!((t[0], t[299]), (0, 37_732));
+        assert!(t.windows(2).all(|w| w[0] < w[1]), "in order, no repeats");
+        assert_eq!(thin(vec![1, 2, 3], 300), vec![1, 2, 3], "short series unchanged");
+    }
 
     fn insert_game(conn: &Connection, id: i64, color: &str, result: &str, level: Option<&str>, opening: &str, at: i64) {
         conn.execute(

@@ -59,6 +59,13 @@ cpal = "0.18"
 hound = "3.5"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+# Debug builds compile the bundled SQLite with optimisations: unoptimised,
+# it's about 6x slower, and the 600 MB puzzle and game databases made dev runs
+# and tests crawl. It is C code that doesn't change, so this costs nothing on
+# rebuilds.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = true

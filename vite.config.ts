@@ -2,12 +2,22 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
-export default defineConfig(() => ({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
+
+  // Development only: backend commands that can be slowed down on purpose
+  // to check loading states (src/dev/slowCore.ts).
+  resolve: {
+    alias:
+      mode === "development"
+        ? [{ find: /^@tauri-apps\/api\/core$/, replacement: fileURLToPath(new URL("./src/dev/slowCore.ts", import.meta.url)) }]
+        : [],
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   // 1. prevent Vite from obscuring rust errors

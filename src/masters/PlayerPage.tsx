@@ -9,12 +9,12 @@ import {
   Button,
   Card,
   Group,
-  Loader,
   Pagination,
   Progress,
   SegmentedControl,
   Select,
   SimpleGrid,
+  Skeleton,
   Stack,
   Table,
   Text,
@@ -24,6 +24,7 @@ import {
 } from "@mantine/core";
 import { IconBook2, IconDownload, IconEye, IconPlayerPlay, IconQuestionMark, IconSchool, IconVolume } from "@tabler/icons-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { SkeletonRows } from "../layout/Loading";
 import {
   commands,
   errorKind,
@@ -169,6 +170,7 @@ export function PlayerPage({ player, downloadPhase, onDownload }: Props) {
   const [sort, setSort] = useState<"new" | "old">("new");
   const [page, setPage] = useState(1);
   const [games, setGames] = useState<{ total: number; rows: GameRow[] } | null>(null);
+  const [gamesLoading, setGamesLoading] = useState(true);
   const downloaded = player.gamesInLibrary > 0;
 
   const loadStats = useCallback(async () => {
@@ -196,6 +198,7 @@ export function PlayerPage({ player, downloadPhase, onDownload }: Props) {
   useEffect(() => {
     if (!downloaded) return;
     let live = true;
+    setGamesLoading(true);
     const t = setTimeout(async () => {
       const r = await commands.dbQuery({
         subject: player.id,
@@ -210,6 +213,7 @@ export function PlayerPage({ player, downloadPhase, onDownload }: Props) {
       if (!live) return;
       if (r.status === "ok") setGames({ total: r.data.total, rows: r.data.rows });
       else setError(r.error.message);
+      setGamesLoading(false);
     }, 200);
     return () => {
       live = false;
@@ -294,7 +298,17 @@ export function PlayerPage({ player, downloadPhase, onDownload }: Props) {
         </Alert>
       )}
       {!stats ? (
-        <Loader size="sm" />
+        <div className="loading-in" role="status" aria-label={`Reading ${player.name}'s games`} aria-busy="true">
+          <SimpleGrid cols={{ base: 2, md: 4 }} spacing={8} mb="md">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} height={84} radius="md" />
+            ))}
+          </SimpleGrid>
+          <SimpleGrid cols={{ base: 1, md: 2 }} spacing={8}>
+            <Skeleton height={180} radius="md" />
+            <Skeleton height={180} radius="md" />
+          </SimpleGrid>
+        </div>
       ) : (
         <Stack gap="md">
           <SimpleGrid cols={{ base: 2, md: 4 }} spacing={8}>
@@ -457,7 +471,15 @@ export function PlayerPage({ player, downloadPhase, onDownload }: Props) {
           </Text>
         )}
       </Group>
-      <Table striped highlightOnHover verticalSpacing={4} aria-label={`${player.name}'s games`}>
+      {!games && gamesLoading && <SkeletonRows rows={6} height={34} label={`Loading ${player.name}'s games`} />}
+      <Table
+        striped
+        highlightOnHover
+        verticalSpacing={4}
+        aria-label={`${player.name}'s games`}
+        aria-busy={gamesLoading}
+        style={{ opacity: gamesLoading && games ? 0.55 : 1, transition: "opacity 0.15s", display: games ? undefined : "none" }}
+      >
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Game</Table.Th>

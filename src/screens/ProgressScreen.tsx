@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
-import { Card, Group, Select, SimpleGrid, Table, Text, Title, Tooltip as MTooltip } from "@mantine/core";
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Button, Card, Group, Select, SimpleGrid, Skeleton, Table, Text, Title, Tooltip as MTooltip } from "@mantine/core";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { commands, type ProgressSummary } from "../lib/api";
+import { commands, errorMessage, type ProgressSummary } from "../lib/api";
 import { openDbGame } from "../lib/actions";
 
 const day = (secs: number | null | undefined) =>
@@ -51,12 +51,48 @@ const tooltipStyle = {
 
 export function ProgressScreen() {
   const [data, setData] = useState<ProgressSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState<string | null>(null);
-  useEffect(() => {
-    void commands.progressSummary().then((r) => r.status === "ok" && setData(r.data));
+  const load = useCallback(() => {
+    setError(null);
+    void commands.progressSummary().then((r) => (r.status === "ok" ? setData(r.data) : setError(errorMessage(r.error))));
   }, []);
+  useEffect(load, [load]);
 
-  if (!data) return null;
+  if (!data) {
+    return (
+      <div className="screen">
+        <Title order={2} mb={4}>
+          Progress
+        </Title>
+        <Text c="dimmed" mb="lg">
+          How you're doing against Grandie's opponents, in your reviewed games, and in puzzles.
+        </Text>
+        {error ? (
+          <Alert color="red" variant="light" title="Your progress couldn't be loaded">
+            <Text size="sm" mb="xs">
+              {error}
+            </Text>
+            <Button size="xs" variant="light" color="red" onClick={load}>
+              Try again
+            </Button>
+          </Alert>
+        ) : (
+          <div className="loading-in" role="status" aria-label="Loading your progress" aria-busy="true">
+            <SimpleGrid cols={{ base: 2, md: 4 }} mb="lg">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} height={92} radius="lg" />
+              ))}
+            </SimpleGrid>
+            <SimpleGrid cols={{ base: 1, md: 2 }}>
+              <Skeleton height={260} radius="lg" />
+              <Skeleton height={260} radius="lg" />
+            </SimpleGrid>
+          </div>
+        )}
+      </div>
+    );
+  }
   const t = data.totals;
   const winRate = t.games ? Math.round(((t.wins + t.draws / 2) / t.games) * 100) : null;
   const strength = data.strength.map((p) => ({ at: day(p.at), rating: Math.round(p.rating ?? 0) }));

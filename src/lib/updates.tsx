@@ -26,22 +26,34 @@ async function install(update: Update) {
 
 /** Look for a newer release on GitHub; offers to install it. */
 export async function checkForUpdates(manual = false) {
+  // Asked for from the menu: show that the check is running.
+  const checking = manual ? notifications.show({ loading: true, message: "Checking for updates…", autoClose: false }) : null;
   try {
     const update = await check();
+    if (checking) notifications.hide(checking);
     if (!update) {
       if (manual) notifications.show({ message: "Grandie Chess is up to date.", color: "green" });
       return;
     }
-    notifications.show({
+    const offer = notifications.show({
       title: `Grandie Chess ${update.version} is available`,
       message: (
-        <Button size="xs" mt={6} onClick={() => void install(update)}>
+        <Button
+          size="xs"
+          mt={6}
+          onClick={() => {
+            // One download only: the offer goes away and progress takes over.
+            notifications.hide(offer);
+            void install(update);
+          }}
+        >
           Install and restart
         </Button>
       ),
       autoClose: false,
     });
   } catch (e) {
+    if (checking) notifications.hide(checking);
     // Offline, or no release published yet: only report when asked.
     if (manual) notifyError("Could not check for updates", e);
   }

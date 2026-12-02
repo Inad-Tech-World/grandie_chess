@@ -18,7 +18,7 @@ import { CLASS_STYLE } from "../lib/score";
 import { usePositionInfo } from "../lib/usePositionInfo";
 import { useAnalysis } from "../stores/analysis";
 import { useSettings } from "../stores/settings";
-import { useCoach } from "../stores/coach";
+import { useCoach, useCoachLoading } from "../stores/coach";
 import { CoachPanel } from "../coach/CoachPanel";
 import { useCoachBoard } from "../coach/useCoachBoard";
 import { IconSchool } from "@tabler/icons-react";
@@ -37,6 +37,7 @@ export function AnalysisScreen({ analysisId, tabId }: { analysisId: string; tabI
 
   const coachOwner = `analysis:${tabId}`;
   const coachBoard = useCoachBoard(coachOwner);
+  const coachBusy = useCoachLoading(coachOwner);
   const retry = useRetry();
   const showReviewPanel = useCallback(() => setPanel("review"), []);
   const review = useReviewFlow(analysisId, doc, showReviewPanel);
@@ -353,7 +354,7 @@ export function AnalysisScreen({ analysisId, tabId }: { analysisId: string; tabI
           }
         />
 
-        <EnginePanel tabId={tabId} fen={node.fen} onPlayLine={playLine} onExplainLine={explainLine} />
+        <EnginePanel tabId={tabId} fen={node.fen} onPlayLine={playLine} onExplainLine={explainLine} coachBusy={coachBusy} />
 
         <SegmentedControl
           size="xs"
@@ -380,6 +381,7 @@ export function AnalysisScreen({ analysisId, tabId }: { analysisId: string; tabI
               onRetry={startRetry}
               onExplain={explainMove}
               onWalkGame={walkGame}
+              coachBusy={coachBusy}
             />
           </div>
         ) : (

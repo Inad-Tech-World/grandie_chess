@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge, Button, CloseButton, Group, NumberInput, Select, Switch, Text, TextInput, Title, Tooltip } from "@mantine/core";
+import { Badge, Button, CloseButton, Group, NumberInput, Select, Skeleton, Switch, Text, TextInput, Title, Tooltip } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
 import { IconChessBishop, IconDatabaseImport, IconSearch, IconTrash } from "@tabler/icons-react";
@@ -9,6 +9,7 @@ import { ImportModal } from "../database/ImportModal";
 import { PositionSearchModal } from "../database/PositionSearchModal";
 import { openDbGame } from "../lib/actions";
 import { isMac } from "../lib/platform";
+import { LoadingInline, SkeletonRows } from "../layout/Loading";
 
 const PAGE = 200;
 
@@ -50,6 +51,8 @@ export function DatabaseScreen() {
   const [total, setTotal] = useState(0);
   const [elapsed, setElapsed] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  // A new search (not more rows for the same one): the rows shown are stale.
+  const [searching, setSearching] = useState(true);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [importOpen, setImportOpen] = useState(false);
   const [positionOpen, setPositionOpen] = useState(false);
@@ -65,6 +68,7 @@ export function DatabaseScreen() {
     async (offset: number) => {
       const gen = offset === 0 ? ++generation.current : generation.current;
       setLoading(true);
+      if (offset === 0) setSearching(true);
       try {
         const page = await unwrap(commands.dbQuery({ ...(JSON.parse(queryKey) as GameQuery), offset }));
         if (gen !== generation.current) return;
@@ -74,7 +78,10 @@ export function DatabaseScreen() {
       } catch (e) {
         notifyError("Search failed", e);
       } finally {
-        setLoading(false);
+        if (gen === generation.current) {
+          setLoading(false);
+          setSearching(false);
+        }
       }
     },
     [queryKey],
@@ -150,10 +157,12 @@ export function DatabaseScreen() {
       <Group justify="space-between" mb={10}>
         <div>
           <Title order={2}>Database</Title>
-          {stats && (
+          {stats ? (
             <Text size="sm" c="dimmed">
               {stats.games.toLocaleString()} games · {stats.mine.toLocaleString()} yours · {stats.reviewed.toLocaleString()} reviewed
             </Text>
+          ) : (
+            <Skeleton className="loading-in" height={14} width={260} mt={4} />
           )}
         </div>
         <Group gap={8}>
@@ -210,8 +219,18 @@ export function DatabaseScreen() {
           {header("Moves", "moves")}
           <span>Accuracy</span>
         </div>
-        <div ref={scrollRef} style={{ flex: 1, overflow: "auto" }} role="rowgroup" aria-label="Games">
-          {rows.length === 0 && !loading ? (
+        <div
+          ref={scrollRef}
+          style={{ flex: 1, overflow: "auto", opacity: searching && rows.length > 0 ? 0.55 : 1, transition: "opacity 0.15s" }}
+          role="rowgroup"
+          aria-label="Games"
+          aria-busy={loading}
+        >
+          {rows.length === 0 && searching ? (
+            <div style={{ padding: "8px 10px" }}>
+              <SkeletonRows rows={12} height={22} gap={12} label="Loading games" />
+            </div>
+          ) : rows.length === 0 ? (
             <Group justify="center" p="xl">
               <Text c="dimmed" size="sm">
                 {stats?.games ? "No games match these filters." : "No games yet. Play a game in Grandie or import your games from Lichess, Chess.com or a PGN file."}
@@ -259,10 +278,15 @@ export function DatabaseScreen() {
         </div>
       </div>
       <Group justify="space-between" mt={6}>
-        <Text size="xs" c="dimmed" aria-live="polite">
-          {total.toLocaleString()} game{total === 1 ? "" : "s"}
-          {elapsed !== null ? ` · ${elapsed < 1 ? "<1" : Math.round(elapsed)} ms` : ""}
-        </Text>
+        {searching ? (
+          <LoadingInline label={rows.length ? "Searching…" : "Loading games…"} />
+        ) : (
+          <Text size="xs" c="dimmed" aria-live="polite">
+            {total.toLocaleString()} game{total === 1 ? "" : "s"}
+            {elapsed !== null ? ` · ${elapsed < 1 ? "<1" : Math.round(elapsed)} ms` : ""}
+            {loading ? " · loading more…" : ""}
+          </Text>
+        )}
         <Text size="xs" c="dimmed">
           Double-click a game to open it · {isMac ? "⌘" : "Ctrl"}-click to select several
         </Text>

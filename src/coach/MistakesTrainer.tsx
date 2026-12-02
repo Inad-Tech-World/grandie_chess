@@ -4,14 +4,15 @@
 // right idea sticks.
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import { Alert, Button, Group, Loader, Skeleton, Stack, Text } from "@mantine/core";
 import { IconCheck, IconPlayerTrackNext, IconSchool, IconX } from "@tabler/icons-react";
 import { Board, useBoardSize } from "../board/Board";
 import { commands, errorKind, notifyError, unwrap, type Grade, type MistakeCard, type MistakeStats } from "../lib/api";
 import { usePositionInfo } from "../lib/usePositionInfo";
 import { playSound } from "../lib/sounds";
 import { useSettings } from "../stores/settings";
-import { useCoach } from "../stores/coach";
+import { useCoach, useCoachLoading } from "../stores/coach";
+import { EMPTY_FEN } from "../layout/Loading";
 import { CoachPanel } from "./CoachPanel";
 import { useCoachBoard } from "./useCoachBoard";
 
@@ -30,6 +31,7 @@ export function MistakesTrainer({ modeSwitch }: { modeSwitch?: ReactNode }) {
   const [tries, setTries] = useState(0);
   const card = cards[0];
   const pos = usePositionInfo(card?.fen);
+  const explaining = useCoachLoading(OWNER);
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -132,32 +134,35 @@ export function MistakesTrainer({ modeSwitch }: { modeSwitch?: ReactNode }) {
   return (
     <div className="workspace">
       <div className="board-column" ref={ref}>
-        {card && (
-          <Board
-            fen={coachBoard.fen ?? card.fen}
-            orientation={card.side}
-            turn={pos?.turn ?? card.side}
-            dests={coachBoard.active || status === "correct" || status === "checking" ? {} : pos?.dests}
-            movableColor={coachBoard.active ? undefined : card.side}
-            lastMove={coachBoard.active ? coachBoard.lastMove : null}
-            check={!coachBoard.active && pos?.check}
-            arrows={coachBoard.arrows}
-            circles={coachBoard.circles}
-            coaching={coachBoard.active}
-            coordinates={settings.showCoordinates}
-            animationMs={settings.animationMs}
-            size={size}
-            onMove={onMove}
-          />
-        )}
+        <Board
+          fen={coachBoard.fen ?? card?.fen ?? EMPTY_FEN}
+          loading={status === "loading" ? "Loading your positions…" : null}
+          orientation={card?.side ?? "white"}
+          turn={pos?.turn ?? card?.side ?? "white"}
+          dests={!card || coachBoard.active || status === "correct" || status === "checking" ? {} : pos?.dests}
+          movableColor={coachBoard.active || !card ? undefined : card.side}
+          lastMove={coachBoard.active ? coachBoard.lastMove : null}
+          check={!coachBoard.active && pos?.check}
+          arrows={coachBoard.arrows}
+          circles={coachBoard.circles}
+          coaching={coachBoard.active}
+          coordinates={settings.showCoordinates}
+          animationMs={settings.animationMs}
+          size={size}
+          onMove={onMove}
+        />
       </div>
       <div className="side-panel">
         {modeSwitch}
         <div className="panel" style={{ padding: 14 }}>
           <Text fw={650}>Learn from your mistakes</Text>
-          <Text size="xs" c="dimmed">
-            {stats ? `${stats.due} due · ${stats.total} collected from your reviewed games` : ""}
-          </Text>
+          {stats ? (
+            <Text size="xs" c="dimmed">
+              {stats.due} due · {stats.total} collected from your reviewed games
+            </Text>
+          ) : (
+            <Skeleton className="loading-in" height={12} width={220} mt={4} />
+          )}
         </div>
         {card && (
           <Alert
@@ -170,14 +175,19 @@ export function MistakesTrainer({ modeSwitch }: { modeSwitch?: ReactNode }) {
               <Text size="sm">
                 In your game you played <b>{card.playedSan}</b> here, and it cost you. Find a better move for {card.side}.
               </Text>
-              {status === "checking" && <Text size="sm">Checking your move…</Text>}
+              {status === "checking" && (
+                <Group gap={6}>
+                  <Loader size={12} />
+                  <Text size="sm">Checking your move with the engine…</Text>
+                </Group>
+              )}
               {message && <Text size="sm">{message}</Text>}
             </Stack>
           </Alert>
         )}
         {card && (
           <Group gap={8} grow>
-            <Button variant="light" color="teal" leftSection={<IconSchool size={16} />} onClick={() => void explain(card)}>
+            <Button variant="light" color="teal" leftSection={<IconSchool size={16} />} loading={explaining} onClick={() => void explain(card)}>
               Why was {card.playedSan} wrong?
             </Button>
             <Button leftSection={<IconPlayerTrackNext size={16} />} onClick={next} disabled={status === "checking"}>

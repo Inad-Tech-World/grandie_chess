@@ -2,7 +2,7 @@
 // the Century and friends, each ready for a guided replay.
 
 import { useEffect, useState } from "react";
-import { Alert, Badge, Button, Card, Group, Loader, SimpleGrid, Text, Title } from "@mantine/core";
+import { Alert, Badge, Button, Card, Group, SimpleGrid, Skeleton, Text, Title } from "@mantine/core";
 import { IconEye, IconQuestionMark, IconSchool } from "@tabler/icons-react";
 import { commands, type LegendGame } from "../lib/api";
 import { openDbGame } from "../lib/actions";
@@ -50,7 +50,13 @@ export function LegendsList() {
           {error}
         </Alert>
       )}
-      {!legends && !error && <Loader size="sm" />}
+      {!legends && !error && (
+        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm" className="loading-in" role="status" aria-label="Loading the famous games" aria-busy="true">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} height={190} radius="md" />
+          ))}
+        </SimpleGrid>
+      )}
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
         {legends?.map((l) => (
           <Card key={l.game.id} withBorder radius="md" padding="md" aria-label={l.title}>

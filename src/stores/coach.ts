@@ -308,3 +308,10 @@ const EMPTY: TranscriptEntry[] = [];
 export function useTranscript(owner: string) {
   return useCoach((s) => s.transcripts[owner] ?? EMPTY);
 }
+
+/** True while the coach is preparing something for this screen. Buttons that
+ *  start the coach show it as loading, so a second click doesn't queue a
+ *  second demonstration. */
+export function useCoachLoading(owner: string) {
+  return useCoach((s) => s.owner === owner && s.status === "loading");
+}

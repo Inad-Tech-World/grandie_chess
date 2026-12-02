@@ -1,10 +1,11 @@
 import { useEffect } from "react";
-import { MantineProvider } from "@mantine/core";
+import { Image, MantineProvider, Stack } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
 import { Notifications } from "@mantine/notifications";
 import { events } from "./bindings";
 import { theme } from "./theme";
 import { Shell } from "./layout/Shell";
+import { LoadingBlock } from "./layout/Loading";
 import { Onboarding } from "./screens/Onboarding";
 import { useSettings } from "./stores/settings";
 import { usePlay } from "./stores/play";
@@ -90,8 +91,18 @@ function useBackendEvents() {
   }, []);
 }
 
+/** Until the settings are read: the logo, and a spinner if that is slow. */
+function BootScreen() {
+  return (
+    <Stack align="center" justify="center" h="100vh" gap="md">
+      <Image src="/grandie-logo.jpg" alt="" w={72} h={108} fit="cover" radius="md" />
+      <LoadingBlock label="Starting Grandie Chess…" minHeight={60} />
+    </Stack>
+  );
+}
+
 export default function App() {
-  const { settings, load } = useSettings();
+  const { settings, loaded, load } = useSettings();
   useBackendEvents();
   useEffect(() => {
     void load();
@@ -113,7 +124,7 @@ export default function App() {
     <MantineProvider theme={theme} defaultColorScheme="auto" forceColorScheme={forced}>
       <ModalsProvider>
         <Notifications position="top-right" />
-        <Shell />
+        {loaded ? <Shell /> : <BootScreen />}
         <Onboarding />
         <HelpModals />
       </ModalsProvider>

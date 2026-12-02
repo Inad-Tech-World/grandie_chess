@@ -14,6 +14,7 @@ import { useSettings } from "../stores/settings";
 import { ExplorerPanel, type ExplorerSource } from "../openings/ExplorerPanel";
 import { TrainPanel } from "../openings/TrainPanel";
 import { moveNumber } from "../lib/format";
+import { withBusy } from "../stores/busy";
 
 type Mode = "explore" | "build" | "train";
 
@@ -104,8 +105,10 @@ export function OpeningsScreen() {
     const path = await open({ multiple: false, filters: [{ name: "PGN", extensions: ["pgn"] }] });
     if (!path || Array.isArray(path)) return;
     try {
-      const text = await unwrap(commands.fileReadText(path));
-      const added = await unwrap(commands.repertoireImportPgn(color, text));
+      const added = await withBusy("Importing the repertoire…", async () => {
+        const text = await unwrap(commands.fileReadText(path));
+        return unwrap(commands.repertoireImportPgn(color, text));
+      });
       notifications.show({ color: "green", message: `Imported ${added} moves into your ${color} repertoire` });
       await refresh();
     } catch (e) {

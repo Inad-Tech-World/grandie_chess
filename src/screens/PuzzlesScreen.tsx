@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Anchor, Badge, Button, Card, Group, Progress, SegmentedControl, Select, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Card, Group, Progress, SegmentedControl, Select, Skeleton, Stack, Text, Title } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { IconBulb, IconCheck, IconDownload, IconPlayerTrackNext, IconRefresh, IconX } from "@tabler/icons-react";
 import { Board, useBoardSize, type Arrow } from "../board/Board";
+import { EMPTY_FEN } from "../layout/Loading";
 import { commands, events, notifyError, unwrap, type ImportProgress, type Puzzle, type PuzzleInfo, type Side } from "../lib/api";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -13,7 +14,7 @@ import { playSound } from "../lib/sounds";
 import { formatBytes } from "../lib/format";
 import { downloadFraction, useDownloads } from "../stores/downloads";
 import { useSettings } from "../stores/settings";
-import { useCoach } from "../stores/coach";
+import { useCoach, useCoachLoading } from "../stores/coach";
 import { CoachPanel } from "../coach/CoachPanel";
 import { MistakesTrainer } from "../coach/MistakesTrainer";
 import { useCoachBoard } from "../coach/useCoachBoard";
@@ -54,6 +55,7 @@ const COACH = "puzzles";
 function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
   const settings = useSettings((s) => s.settings);
   const coachBoard = useCoachBoard(COACH);
+  const explaining = useCoachLoading(COACH);
   const [wrongTry, setWrongTry] = useState<{ fen: string; uci: string; lastMove: string | null } | null>(null);
   const [info, setInfo] = useState<PuzzleInfo | null>(null);
   const [themes, setThemes] = useState<{ value: string; label: string }[]>([]);
@@ -315,24 +317,23 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
   return (
     <div className="workspace">
       <div className="board-column" ref={ref}>
-        {fen && (
-          <Board
-            fen={coachBoard.fen ?? fen}
-            orientation={solver}
-            turn={pos?.turn ?? "white"}
-            dests={!coachBoard.active && (status === "solving" || status === "wrong") ? pos?.dests : {}}
-            movableColor={coachBoard.active ? undefined : solver}
-            lastMove={coachBoard.active ? coachBoard.lastMove : lastMove}
-            check={!coachBoard.active && pos?.check}
-            arrows={coachBoard.active ? coachBoard.arrows : arrows}
-            circles={coachBoard.circles}
-            coaching={coachBoard.active}
-            coordinates={settings.showCoordinates}
-            animationMs={settings.animationMs}
-            size={size}
-            onMove={onMove}
-          />
-        )}
+        <Board
+          fen={coachBoard.fen ?? (fen || EMPTY_FEN)}
+          loading={status === "loading" ? "Finding a puzzle…" : null}
+          orientation={solver}
+          turn={pos?.turn ?? "white"}
+          dests={!coachBoard.active && (status === "solving" || status === "wrong") ? pos?.dests : {}}
+          movableColor={coachBoard.active ? undefined : solver}
+          lastMove={coachBoard.active ? coachBoard.lastMove : lastMove}
+          check={!coachBoard.active && pos?.check}
+          arrows={coachBoard.active ? coachBoard.arrows : arrows}
+          circles={coachBoard.circles}
+          coaching={coachBoard.active}
+          coordinates={settings.showCoordinates}
+          animationMs={settings.animationMs}
+          size={size}
+          onMove={onMove}
+        />
       </div>
       <div className="side-panel">
         {modeSwitch}
@@ -343,9 +344,13 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
                 Puzzle rating
               </Text>
               <Group gap={8} align="baseline">
-                <Text fw={700} size="xl" className="tabular" aria-label="Puzzle rating">
-                  {info ? Math.round(info.rating.rating ?? 1500) : "–"}
-                </Text>
+                {info ? (
+                  <Text fw={700} size="xl" className="tabular" aria-label="Puzzle rating">
+                    {Math.round(info.rating.rating ?? 1500)}
+                  </Text>
+                ) : (
+                  <Skeleton className="loading-in" height={28} width={64} mt={2} aria-label="Loading your rating" />
+                )}
                 {delta !== null && (
                   <Text fw={600} c={delta >= 0 ? "green" : "red"} className="tabular">
                     {delta >= 0 ? `+${delta}` : delta}
@@ -353,9 +358,13 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
                 )}
               </Group>
             </div>
-            <Text size="xs" c="dimmed">
-              {info?.count.toLocaleString()} puzzles
-            </Text>
+            {info ? (
+              <Text size="xs" c="dimmed">
+                {info.count.toLocaleString()} puzzles
+              </Text>
+            ) : (
+              <Skeleton className="loading-in" height={12} width={110} />
+            )}
           </Group>
         </div>
         <Select
@@ -445,7 +454,7 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
           )}
         </Group>
         {status === "wrong" && wrongTry && (
-          <Button variant="light" color="teal" leftSection={<IconSchool size={16} />} onClick={() => void explainWrong()}>
+          <Button variant="light" color="teal" leftSection={<IconSchool size={16} />} loading={explaining} onClick={() => void explainWrong()}>
             Why doesn't that work?
           </Button>
         )}
