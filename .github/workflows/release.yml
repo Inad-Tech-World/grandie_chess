@@ -45,9 +45,10 @@ jobs:
             exit 1
           fi
 
-  # The one draft both builds add to. It's created here, before the builds:
-  # left to the builds, two that finish at the same moment each create their
-  # own draft (it happened with v0.3.2).
+  # The one draft both builds add to. It's created here, before the builds,
+  # and every later step finds it by its id: the REST API doesn't reliably
+  # list drafts by tag, so builds that looked theirs up by tag made separate
+  # drafts (v0.3.2's first run ended with two, each with one platform).
   create-release:
     needs: check-version
     runs-on: ubuntu-latest
@@ -60,19 +61,29 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$TAG\")]")
-          if [ "$(jq '[.[] | select(.draft | not)] | length' <<<"$existing")" != 0 ]; then
+          # Every release for this tag, drafts included (GraphQL lists them).
+          existing=$(gh api graphql -F owner="${GITHUB_REPOSITORY%/*}" -F name="${GITHUB_REPOSITORY#*/}" -f query='
+            query($owner: String!, $name: String!) {
+              repository(owner: $owner, name: $name) {
+                releases(first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
+                  nodes { databaseId tagName isDraft }
+                }
+              }
+            }' --jq "[.data.repository.releases.nodes[] | select(.tagName == \"$TAG\")]")
+          echo "::notice::Releases already tagged $TAG: $(jq -c . <<<"$existing")"
+          if [ "$(jq '[.[] | select(.isDraft | not)] | length' <<<"$existing")" != 0 ]; then
             echo "::error::$TAG is already published. Bump the version for a new release (docs/RELEASING.md)."
             exit 1
           fi
           # Drafts left by an earlier run for this tag are replaced.
-          for old in $(jq -r '.[].id' <<<"$existing"); do
-            echo "Deleting the earlier draft $old"
+          for old in $(jq -r '.[].databaseId' <<<"$existing"); do
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$old"
+            echo "::notice::Deleted the earlier draft $old"
           done
           id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Grandie Chess $TAG" \
             -f body="$RELEASE_BODY" -F draft=true -F prerelease=false --jq .id)
-          echo "Created draft $id"
+          if [ -z "$id" ]; then echo "::error::Creating the draft release failed"; exit 1; fi
+          echo "::notice::Created the draft $id"
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   release-macos:
@@ -166,7 +177,12 @@ jobs:
         run: |
           dmg=$(ls src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
           cp "$dmg" "$RUNNER_TEMP/Grandie-Chess.dmg"
-          gh release upload "${{ github.ref_name }}" "$RUNNER_TEMP/Grandie-Chess.dmg" --clobber
+          # By the draft's id, not the tag (see create-release). A re-run replaces it.
+          id=${{ needs.create-release.outputs.id }}
+          old=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq '.[] | select(.name == "Grandie-Chess.dmg") | .id')
+          if [ -n "$old" ]; then gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old"; fi
+          curl -sSf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+            --data-binary @"$RUNNER_TEMP/Grandie-Chess.dmg" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=Grandie-Chess.dmg" > /dev/null
 
   release-windows:
     needs: create-release
@@ -227,25 +243,40 @@ jobs:
           installers=(src-tauri/target/release/bundle/nsis/*-setup.exe)
           mkdir -p release-upload
           cp "${installers[0]}" release-upload/Grandie-Chess-Setup.exe
-          gh release upload "${{ github.ref_name }}" release-upload/Grandie-Chess-Setup.exe --clobber
+          # By the draft's id, not the tag (see create-release). A re-run replaces it.
+          id=${{ needs.create-release.outputs.id }}
+          old=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq '.[] | select(.name == "Grandie-Chess-Setup.exe") | .id')
+          if [ -n "$old" ]; then gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old"; fi
+          curl -sSf -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+            --data-binary @"release-upload/Grandie-Chess-Setup.exe" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=Grandie-Chess-Setup.exe" > /dev/null
 
   # Both jobs add to the same draft. Catch the rare case where they updated
-  # latest.json at the same moment and one overwrote the other's entry.
+  # latest.json at the same moment and one overwrote the other's entry, and
+  # any stray draft for the tag.
   check-release:
-    needs: [release-macos, release-windows]
+    needs: [create-release, release-macos, release-windows]
     runs-on: ubuntu-latest
     steps:
       - name: One draft, with both platforms in latest.json
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
+          ID: ${{ needs.create-release.outputs.id }}
         run: |
           count=$(gh release list -R "$GITHUB_REPOSITORY" --limit 50 --json tagName --jq "[.[] | select(.tagName == \"$TAG\")] | length")
           if [ "$count" != 1 ]; then
             echo "::error::expected one release for $TAG, found $count"
             exit 1
           fi
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p latest.json -D "$RUNNER_TEMP"
+          assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets?per_page=100")
+          jq -r '.[].name' <<<"$assets"
+          for name in latest.json Grandie-Chess.dmg Grandie-Chess-Setup.exe; do
+            jq -e --arg n "$name" 'any(.[]; .name == $n)' <<<"$assets" > /dev/null \
+              || { echo "::error::the draft has no $name"; exit 1; }
+          done
+          manifest=$(jq -r '.[] | select(.name == "latest.json") | .id' <<<"$assets")
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$manifest" -H "Accept: application/octet-stream" > "$RUNNER_TEMP/latest.json"
           jq '.platforms | keys' "$RUNNER_TEMP/latest.json"
           jq -e '.platforms | keys | (any(startswith("darwin-")) and any(startswith("windows-x86_64")))' "$RUNNER_TEMP/latest.json" > /dev/null \
             || { echo "::error::latest.json is missing macOS or Windows"; exit 1; }
+          echo "::notice::Draft $ID is ready: $(jq -c '.platforms | keys' "$RUNNER_TEMP/latest.json")"
