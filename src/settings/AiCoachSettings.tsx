@@ -20,15 +20,16 @@ import {
 import { notifications } from "@mantine/notifications";
 import { IconPlayerPlay } from "@tabler/icons-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { commands, notifyError, tryCommand, type AiKeyInfo, type AiKeyStatus, type AiUsageSummary, type Verbosity, type VoiceOutput } from "../lib/api";
+import { commands, notifyError, tryCommand, type AiKeyInfo, type AiKeyStatus, type AiUsageSummary, type Verbosity } from "../lib/api";
 import { credentialStore } from "../lib/platform";
 import { useDebouncedField } from "../lib/useDebouncedField";
 import { useAiKeys } from "../stores/aiKeys";
 import { useSettings } from "../stores/settings";
 import { CoachSelect } from "./CoachSelect";
-import { COACH_LANGUAGES, updateAi, updateCoach } from "./coachSettings";
+import { COACH_LANGUAGES, setVoice, updateAi, updateCoach } from "./coachSettings";
 import { ModelSelect } from "./ModelSelect";
 import { ReviewEngineSelect } from "./ReviewEngineSelect";
+import { choiceValue, currentChoice, naturalLabel, NATURAL_VOICES, parseChoice } from "../coach/naturalVoices";
 import { findVoice, uniqueVoices, voiceId, voiceOptions } from "../coach/voices";
 import { speakSample } from "./testVoice";
 import { systemSpeechSupported, useSystemVoices } from "./useSystemVoices";
@@ -37,59 +38,94 @@ function money(n: number | null | undefined): string {
   return "$" + (n ?? 0).toFixed((n ?? 0) < 1 ? 3 : 2);
 }
 
-/** Voices drop down: the computer's own, or the cloud voice of the chosen model. */
-function VoicePicker() {
+/** The coach's voice: natural voices (made by the online voice service),
+ *  the computer's own, or none. One list, with a button to hear the choice. */
+function VoiceSelect({ hasKey, testing, onTest }: { hasKey: boolean; testing: boolean; onTest: () => void }) {
   const { coach, ai } = useSettings((s) => s.settings);
-  const voices = useSystemVoices();
-  const [cloudVoices, setCloudVoices] = useState<string[] | null>(null);
-  const ttsModel = ai.ttsModel ?? "";
+  const systemVoices = useSystemVoices();
+  const [model, voice] = [ai.ttsModel ?? "", ai.ttsVoice ?? ""];
+  const current = currentChoice(coach.voiceOutput, coach.systemVoice, model, voice);
+
+  const natural = NATURAL_VOICES.map((v) => ({ value: choiceValue({ kind: "natural", ...v }), label: v.label, disabled: !hasKey }));
+  // A voice set under Advanced that isn't in the short list is still shown.
+  if (current.kind === "natural" && !natural.some((o) => o.value === choiceValue(current))) {
+    natural.unshift({ value: choiceValue(current), label: naturalLabel(model, voice), disabled: false });
+  }
+  const chosenSystem = findVoice(uniqueVoices(systemVoices), coach.systemVoice);
+  const system = systemSpeechSupported()
+    ? voiceOptions(systemVoices, coach.language ?? "English", coach.systemVoice).map((o) => ({
+        value: choiceValue({ kind: "system", voice: o.value || null }),
+        label: o.value ? o.label : "This computer's default voice",
+      }))
+    : [];
+  const value = current.kind === "system" ? choiceValue({ kind: "system", voice: chosenSystem ? voiceId(chosenSystem) : null }) : choiceValue(current);
+
+  return (
+    <div>
+      <Group align="flex-end" gap="xs" wrap="nowrap">
+        <Select
+          label="Voice"
+          style={{ flex: 1 }}
+          searchable
+          allowDeselect={false}
+          maxDropdownHeight={320}
+          data={[
+            { group: hasKey ? "Natural voices (online)" : "Natural voices (need the AI coach)", items: natural },
+            ...(system.length ? [{ group: "This computer's voices (offline)", items: system }] : []),
+            { group: "No voice", items: [{ value: choiceValue({ kind: "off" }), label: "Captions only" }] },
+          ]}
+          value={value}
+          onChange={(v) => {
+            const choice = v ? parseChoice(v) : null;
+            if (choice) void setVoice(choice);
+          }}
+          nothingFoundMessage="No voice by that name"
+        />
+        <Button variant="default" leftSection={<IconPlayerPlay size={14} />} loading={testing} disabled={current.kind === "off"} onClick={onTest}>
+          Play sample
+        </Button>
+      </Group>
+      <Text size="xs" c="dimmed" mt={4}>
+        {current.kind === "natural"
+          ? "A natural voice is made online: what the coach says is sent to the voice service. Without a connection the computer's own voice speaks."
+          : current.kind === "system"
+            ? "The computer's own voices work offline but sound more mechanical than the natural ones."
+            : "The coach writes what it has to say and stays silent."}
+      </Text>
+    </div>
+  );
+}
+
+/** Any voice of the online voice model, by the service's own names (for
+ *  models and voices outside the short list). */
+function SpeakerSelect() {
+  const ai = useSettings((s) => s.settings.ai);
+  const [voices, setVoices] = useState<string[] | null>(null);
+  const model = ai.ttsModel ?? "";
 
   useEffect(() => {
-    setCloudVoices(null);
-  }, [ttsModel]);
+    setVoices(null);
+  }, [model]);
 
-  if (coach.voiceOutput === "cloud") {
-    // Unique: the select refuses repeated options.
-    const data = [...new Set(cloudVoices ?? [])];
-    if (ai.ttsVoice && !data.includes(ai.ttsVoice)) data.unshift(ai.ttsVoice);
-    return (
-      <Select
-        label="Speaker"
-        description="Voices of the cloud voice model (Advanced below)."
-        searchable
-        allowDeselect={false}
-        data={data}
-        value={ai.ttsVoice ?? null}
-        onDropdownOpen={() => {
-          if (cloudVoices || !ttsModel) return;
-          commands
-            .aiVoices(ttsModel)
-            .then((r) => setCloudVoices(r.status === "ok" ? r.data : []))
-            .catch(() => setCloudVoices([]));
-        }}
-        onChange={(v) => v && void updateAi({ ttsVoice: v })}
-      />
-    );
-  }
-  if (coach.voiceOutput !== "system") return null;
-  if (!systemSpeechSupported()) {
-    return (
-      <Text size="xs" c="dimmed">
-        This computer's voices aren't available here; choose the cloud voice or captions only.
-      </Text>
-    );
-  }
-  const data = voiceOptions(voices, coach.language ?? "English", coach.systemVoice);
-  const current = findVoice(uniqueVoices(voices), coach.systemVoice);
+  // Unique: the select refuses repeated options.
+  const data = [...new Set(voices ?? [])];
+  if (ai.ttsVoice && !data.includes(ai.ttsVoice)) data.unshift(ai.ttsVoice);
   return (
     <Select
-      label="Voice"
+      label="Speaker"
+      description="All voices of the online voice model above, by the service's own names."
       searchable
       allowDeselect={false}
       data={data}
-      value={current ? voiceId(current) : ""}
-      onChange={(v) => void updateCoach({ systemVoice: v || null })}
-      nothingFoundMessage="No voice by that name"
+      value={ai.ttsVoice ?? null}
+      onDropdownOpen={() => {
+        if (voices || !model) return;
+        commands
+          .aiVoices(model)
+          .then((r) => setVoices(r.status === "ok" ? r.data : []))
+          .catch(() => setVoices([]));
+      }}
+      onChange={(v) => v && void updateAi({ ttsVoice: v })}
     />
   );
 }
@@ -220,20 +256,7 @@ export function AiCoachSettings() {
             value={language}
             onChange={setLanguage}
           />
-          <Group justify="space-between">
-            <Text size="sm">Voice</Text>
-            <SegmentedControl
-              aria-label="Coach voice"
-              value={coach.voiceOutput ?? "system"}
-              onChange={(v) => void updateCoach({ voiceOutput: v as VoiceOutput })}
-              data={[
-                { value: "system", label: "System voice" },
-                { value: "cloud", label: "Cloud voice", disabled: !hasKey },
-                { value: "off", label: "Captions only" },
-              ]}
-            />
-          </Group>
-          <VoicePicker />
+          <VoiceSelect hasKey={hasKey} testing={testing} onTest={() => void testVoice()} />
           {coach.voiceOutput !== "off" && (
             <div>
               <Text size="sm" mb={6}>
@@ -257,16 +280,11 @@ export function AiCoachSettings() {
               />
             </div>
           )}
-          <Group justify="space-between" align="flex-start">
-            <Switch
-              label="Say the opponent's moves out loud"
-              checked={coach.announceMoves ?? false}
-              onChange={(e) => void updateCoach({ announceMoves: e.currentTarget.checked })}
-            />
-            <Button size="compact-sm" variant="default" leftSection={<IconPlayerPlay size={14} />} loading={testing} disabled={coach.voiceOutput === "off"} onClick={() => void testVoice()}>
-              Test voice
-            </Button>
-          </Group>
+          <Switch
+            label="Say the opponent's moves out loud"
+            checked={coach.announceMoves ?? false}
+            onChange={(e) => void updateCoach({ announceMoves: e.currentTarget.checked })}
+          />
           <ReviewEngineSelect />
         </Stack>
       </Card>
@@ -348,7 +366,8 @@ export function AiCoachSettings() {
                     onChange={(v) => void updateAi({ explainModel: v })}
                   />
                   <ModelSelect label="Speech to text" description="Understands what you say." modality="transcription" value={ai.sttModel ?? ""} onChange={(v) => void updateAi({ sttModel: v })} />
-                  <ModelSelect label="Cloud voice" description="Speaks for the coach when the cloud voice is chosen." modality="speech" value={ai.ttsModel ?? ""} onChange={(v) => void updateAi({ ttsModel: v })} />
+                  <ModelSelect label="Online voice" description="Makes the natural voices. Another model has other voices: choose one under Speaker." modality="speech" value={ai.ttsModel ?? ""} onChange={(v) => void updateAi({ ttsModel: v })} />
+                  <SpeakerSelect />
                   <TextInput
                     label="Reading books"
                     description="Reads scanned pages and picture diagrams of your books. An OpenRouter model that accepts pictures, or a preset such as @preset/document."

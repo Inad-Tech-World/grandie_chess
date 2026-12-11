@@ -200,6 +200,19 @@ impl Settings {
     }
 }
 
+impl Settings {
+    /// What changes, once, when the app comes with its own AI key: the AI
+    /// coach is on, and it speaks with a natural voice instead of the
+    /// computer's default one (unless a voice was chosen already).
+    pub fn include_ai(&mut self) {
+        self.ai.enabled = true;
+        self.ai.built_in_applied = true;
+        if self.coach.voice_output == VoiceOutput::System && self.coach.system_voice.is_none() {
+            self.coach.voice_output = VoiceOutput::Cloud;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,5 +237,23 @@ mod tests {
         let nested = Settings::load(&path);
         assert_eq!(nested.coach.verbosity, Verbosity::Brief);
         assert_eq!(nested.coach.speech_rate, 1.0, "missing nested fields get defaults too");
+    }
+
+    #[test]
+    fn the_included_ai_brings_a_natural_voice_unless_one_was_chosen() {
+        let mut fresh = Settings::default();
+        fresh.include_ai();
+        assert!(fresh.ai.enabled && fresh.ai.built_in_applied);
+        assert_eq!(fresh.coach.voice_output, VoiceOutput::Cloud);
+
+        // A voice the user picked, or captions only, stays.
+        let mut picked = Settings::default();
+        picked.coach.system_voice = Some("com.apple.voice.compact.en-GB.Daniel".into());
+        picked.include_ai();
+        assert_eq!(picked.coach.voice_output, VoiceOutput::System);
+        let mut silent = Settings::default();
+        silent.coach.voice_output = VoiceOutput::Off;
+        silent.include_ai();
+        assert_eq!(silent.coach.voice_output, VoiceOutput::Off);
     }
 }

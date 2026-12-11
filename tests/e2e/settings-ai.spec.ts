@@ -10,6 +10,14 @@ async function openSettings(page: import("@playwright/test").Page) {
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 }
 
+/** Pick a voice by its name in the Voice list. */
+async function chooseVoice(page: import("@playwright/test").Page, name: string) {
+  const voice = page.getByRole("combobox", { name: "Voice", exact: true });
+  await voice.click();
+  await page.getByRole("option", { name, exact: true }).click();
+  await expect(voice).toHaveValue(name);
+}
+
 test("an invalid OpenRouter key is rejected with a reason", async ({ page }) => {
   await openSettings(page);
   await page.getByLabel("OpenRouter API key").fill("abc123");
@@ -28,9 +36,10 @@ test("a valid key is saved and switches AI on", async ({ page }) => {
   await expect(page.getByText("OpenRouter key saved", { exact: true })).toBeVisible();
   await expect(aiSwitch).toBeEnabled();
   await expect(aiSwitch).toBeChecked();
-  // Credits from the key, and the cloud voice becomes available.
+  // Credits from the key, and the natural voices become available.
   await expect(page.getByText(/Credits used: \$0\.420 of \$5\.00/)).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Cloud voice" })).toBeEnabled();
+  await chooseVoice(page, "Jane · British woman");
+  await expect(page.getByText(/A natural voice is made online/)).toBeVisible();
   // Turning AI off keeps the key.
   await aiSwitch.click({ force: true });
   await expect(aiSwitch).not.toBeChecked();
@@ -48,7 +57,8 @@ test("with a built-in key the AI coach needs no setup", async ({ page }) => {
   // No key is asked for; the switch and the cloud voice just work.
   await expect(page.getByLabel("OpenRouter API key")).toHaveCount(0);
   await expect(page.getByLabel("Use AI for the coach's words")).toBeEnabled();
-  await expect(page.getByRole("radio", { name: "Cloud voice" })).toBeEnabled();
+  await chooseVoice(page, "Oliver · British man");
+  await expect(page.getByRole("button", { name: "Play sample" })).toBeEnabled();
   // The shared key's balance is never shown.
   await expect(page.getByText(/Credits used/)).toHaveCount(0);
   // Your own key stays possible, under Advanced.
@@ -66,15 +76,15 @@ test("with a built-in key the AI coach needs no setup", async ({ page }) => {
 test("coach options persist after a reload", async ({ page }) => {
   await openSettings(page);
   await page.locator("label").filter({ hasText: /^Brief$/ }).click();
-  await page.locator("label").filter({ hasText: /^Captions only$/ }).click();
+  await chooseVoice(page, "Captions only");
   await expect(page.getByRole("radio", { name: "Brief" })).toBeChecked();
   // Let the save reach the (mock) backend before reloading.
   await page.waitForTimeout(300);
   await page.reload();
   await openSettings(page);
   await expect(page.getByRole("radio", { name: "Brief" })).toBeChecked();
-  await expect(page.getByRole("radio", { name: "Captions only" })).toBeChecked();
-  await expect(page.getByRole("button", { name: "Test voice" })).toBeDisabled();
+  await expect(page.getByRole("combobox", { name: "Voice", exact: true })).toHaveValue("Captions only");
+  await expect(page.getByRole("button", { name: "Play sample" })).toBeDisabled();
 });
 
 test("the advanced model pickers list OpenRouter models", async ({ page }) => {

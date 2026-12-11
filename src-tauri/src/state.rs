@@ -243,10 +243,7 @@ impl AppState {
     /// on once. After that the user's own choice in Settings stands.
     pub fn apply_built_in_ai(&self) -> Result<()> {
         if crate::secrets::built_in_openrouter_key().is_some() && !self.settings().ai.built_in_applied {
-            self.update_settings(|s| {
-                s.ai.enabled = true;
-                s.ai.built_in_applied = true;
-            })?;
+            self.update_settings(crate::settings::Settings::include_ai)?;
         }
         Ok(())
     }

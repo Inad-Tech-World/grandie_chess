@@ -32,6 +32,10 @@ use crate::game::tree::GameTree;
 /// for the text to reach it.
 const DIAGRAM_REACH: usize = 3;
 
+/// How many of the lines just followed can be taken up again by a move
+/// number.
+const RECENT_LINES: usize = 6;
+
 struct Game {
     tree: GameTree,
     /// The position after each node, by node id.
@@ -205,6 +209,8 @@ enum Anchor {
     CursorAncestor,
     Scope,
     MainAncestor,
+    /// A line the text was following a little earlier, taken up again.
+    Tip,
     NewGame,
     Diagram,
 }
@@ -229,6 +235,10 @@ struct Resolver<'a> {
     cursor: u32,
     /// The cursor when each open bracket began.
     scopes: Vec<u32>,
+    /// Where the last few numbered lines of the current game ended, the
+    /// latest first. An author who leaves a line for a remark ("by neglecting
+    /// 4...d6 he allows...") takes it up again by its move number.
+    tips: Vec<u32>,
     /// A heading or a result came since the last move: a new game may start.
     boundary: bool,
     heading: Option<String>,
@@ -333,6 +343,7 @@ impl Resolver<'_> {
         self.current = Some(index);
         self.cursor = 0;
         self.scopes.clear();
+        self.tips.clear();
         index
     }
 
@@ -387,6 +398,28 @@ impl Resolver<'_> {
                 add(Anchor::Scope, game.ancestor_at(*scope, start));
             }
             add(Anchor::MainAncestor, game.ancestor_at(game.main_head, start));
+            for tip in &self.tips {
+                add(Anchor::Tip, game.ancestor_at(*tip, start));
+            }
+        }
+
+        // "Black is threatened by 5.Nxe5", said right after White's fourth
+        // move: the side that just moved, named with the next number. That is
+        // a threat (an arrow on the board), not a move of some other line —
+        // unless the game itself goes on with it, or the reply in between is
+        // already there.
+        if let ([pattern], false, Some(game)) = (patterns, run.main_class, self.game()) {
+            let cursor = self.cursor;
+            let goes_on = anchors.iter().any(|(anchor, node)| {
+                (*anchor == Anchor::MainNext || game.parent(*node) == Some(cursor)) && !game.legal_prefix(*node, patterns).is_empty()
+            });
+            if game.ply(cursor) + 1 == start && !goes_on {
+                let again = game.positions[cursor as usize].clone().swap_turn().ok();
+                if let Some((pos, m)) = again.and_then(|pos| find_move(&pos, pattern).map(|m| (pos, m))) {
+                    placed[run.moves[0].tok] = Some(Placement::Mention { fen: fen_of(&pos), uci: uci_of(m) });
+                    return;
+                }
+            }
         }
 
         // (whole run legal, legal moves up to four, fit, earlier is better)
@@ -441,6 +474,9 @@ impl Resolver<'_> {
         let last = self.play_line(g, from, &moves, run, placed);
         self.cursor = last;
         self.boundary = false;
+        self.tips.retain(|t| *t != last);
+        self.tips.insert(0, last);
+        self.tips.truncate(RECENT_LINES);
         let game = &mut self.games[g];
         // The game's own line moves on when a run that reads as the game
         // continues it — also from a move that was first met in passing. A
@@ -827,6 +863,7 @@ pub fn content(blocks: &[RawBlock]) -> ChapterContent {
         current: None,
         cursor: 0,
         scopes: Vec::new(),
+        tips: Vec::new(),
         boundary: true,
         heading: None,
         pending: None,
@@ -974,6 +1011,44 @@ mod tests {
         ));
         assert_eq!(games(&c), vec!["1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *"]);
         assert_eq!(main_moves(&c), "1.e4 e5 2.Nf3 2...Nc6 3.Bc4 Bc5");
+    }
+
+    #[test]
+    fn a_line_left_for_a_remark_is_taken_up_again_by_its_number() {
+        // The remark names an earlier alternative by number; the line then
+        // goes on from where it stopped, not from the alternative.
+        let c = content(&chapter(
+            "Another example. 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 Nf6 5.d4 exd4 6.cxd4 Bb6. By neglecting to play 4...d6 he allows White too much. \
+             7.d5 Ne7 8.e5 Ne4 and Black is wedged in.",
+        ));
+        assert_eq!(unplaced(&c), Vec::<&str>::new());
+        assert_eq!(games(&c), ["1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 (4... d6) 5. d4 exd4 6. cxd4 Bb6 7. d5 Ne7 8. e5 Ne4 *"]);
+
+        // The reply is only talked about ("there follows Qxe5"), and the
+        // line goes on a move later: from the reply as it was given before.
+        let c = content(&chapter(
+            "After 1.e4 e5 2.f4 d5 3.exd5 Qxd5 4.Nc3 Qe6 the exchange 5.fxe5 Qxe5+ comes into consideration. However after 5.fxe5 there \
+             follows Qxe5 giving check.\n\nIn reality White simply plays 6.Be2 and gains time. 6...Bg4 7.d4 Bxe2 8.Ngxe2 Qe6 9.0-0 and White is ahead.",
+        ));
+        assert_eq!(unplaced(&c), Vec::<&str>::new());
+        assert_eq!(games(&c), ["1. e4 e5 2. f4 d5 3. exd5 Qxd5 4. Nc3 Qe6 5. fxe5 Qxe5+ 6. Be2 Bg4 7. d4 Bxe2 8. Ngxe2 Qe6 9. O-O *"]);
+    }
+
+    #[test]
+    fn a_threat_named_with_the_next_number_is_not_a_move() {
+        // "Threatened by 5.Nxe5" right after White's fourth move. The first
+        // game has a position where 5.Nxe5 could be played too; the text
+        // must not jump there, or the lines after it land in the wrong game.
+        let c = content(&chapter(
+            "1.e4 e5 2.Nf3 Nc6 3.d4 d5 4.exd5 Qxd5 5.Nc3 Bb4 and Black is fine.\n\nAfter 1.e4 e5 2.Nf3 Nc6 3.d4 d5 White can also play 4.Bb5. \
+             Black sees that he is threatened by 5.Nxe5. The protecting move 4...Bd7 loses a pawn after 5.exd5 Nxd4 6.Bxd7+ Qxd7 7.Nxd4 exd4 8.Qxd4.",
+        ));
+        assert_eq!(unplaced(&c), Vec::<&str>::new());
+        assert!(mentions(&c).iter().any(|(_, uci)| *uci == "f3e5"), "{:?}", mentions(&c));
+        assert_eq!(
+            games(&c),
+            ["1. e4 e5 2. Nf3 Nc6 3. d4 d5 4. exd5 (4. Bb5 Bd7 5. exd5 Nxd4 6. Bxd7+ Qxd7 7. Nxd4 exd4 8. Qxd4) 4... Qxd5 5. Nc3 Bb4 *"]
+        );
     }
 
     #[test]

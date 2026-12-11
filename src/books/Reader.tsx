@@ -259,8 +259,54 @@ export function Reader({ bookId, chapterId }: { bookId: number; chapterId: numbe
     if (coach.owner === BOOKS_OWNER && coach.script?.steps.some((s) => s.type === "read")) coach.stop();
   }, []);
 
+  // ---- asking before anything goes to the AI service ----
+  /** Parts of a book go to the AI service only once the user has agreed
+   *  to it for that book. Resolves true when they have. */
+  const agreeToAi = useCallback(
+    (ask: { title: string; text: string; confirm: string }): Promise<boolean> => {
+      if (aiAllowed) return Promise.resolve(true);
+      return new Promise((resolve) => {
+        modals.openConfirmModal({
+          title: ask.title,
+          children: <Text size="sm">{ask.text} You're asked once for each book.</Text>,
+          labels: { confirm: ask.confirm, cancel: "Not now" },
+          onCancel: () => resolve(false),
+          onClose: () => resolve(false),
+          onConfirm: () => {
+            void commands.bookAllowAi(bookId).then((r) => {
+              if (r.status === "ok") setAiAllowed(true);
+              else notifyError("That couldn't be saved", r.error);
+              resolve(r.status === "ok");
+            });
+          },
+        });
+      });
+    },
+    [aiAllowed, bookId],
+  );
+  const agreeToPictures = useCallback(
+    (why: string) =>
+      agreeToAi({
+        title: "Read this book with AI?",
+        text: `${why} For that, pictures of the book's pages or diagrams are sent to an AI service (through OpenRouter), which reads them. Nothing else of the book leaves this computer.`,
+        confirm: "Read with AI",
+      }),
+    [agreeToAi],
+  );
+
   const startReading = useCallback(
     async (from: ReadPosition) => {
+      // A natural voice is made online, from the sentences it is to say.
+      if (
+        useSettings.getState().settings.coach.voiceOutput === "cloud" &&
+        !(await agreeToAi({
+          title: "Read aloud with the natural voice?",
+          text: "The natural voice is made by an online service, so the sentences read aloud are sent to it (through OpenRouter). To keep the book on this computer, choose one of the computer's own voices in Settings.",
+          confirm: "Read aloud",
+        }))
+      ) {
+        return;
+      }
       const mine = ++session.current;
       stretches.current.clear();
       setExplore(null);
@@ -280,7 +326,7 @@ export function Reader({ bookId, chapterId }: { bookId: number; chapterId: numbe
         if (mine === session.current) starting.current = false;
       }
     },
-    [chapterId],
+    [chapterId, agreeToAi],
   );
 
   // When a stretch starts playing, line the next one up behind it, so the
@@ -321,37 +367,6 @@ export function Reader({ bookId, chapterId }: { bookId: number; chapterId: numbe
     return () => clearTimeout(t);
   }, [cursor, chapterId, content]);
 
-  // ---- reading with AI ----
-  /** Parts of a book go to the AI service only once the user has agreed
-   *  to it for that book. Resolves true when they have. */
-  const agreeToAi = useCallback(
-    (what: string): Promise<boolean> => {
-      if (aiAllowed) return Promise.resolve(true);
-      return new Promise((resolve) => {
-        modals.openConfirmModal({
-          title: "Read this book with AI?",
-          children: (
-            <Text size="sm">
-              {what} For that, pictures of the book's pages or diagrams are sent to an AI service (through OpenRouter), which reads them. Nothing else of the book
-              leaves this computer. You're asked once for each book.
-            </Text>
-          ),
-          labels: { confirm: "Read with AI", cancel: "Not now" },
-          onCancel: () => resolve(false),
-          onClose: () => resolve(false),
-          onConfirm: () => {
-            void commands.bookAllowAi(bookId).then((r) => {
-              if (r.status === "ok") setAiAllowed(true);
-              else notifyError("That couldn't be saved", r.error);
-              resolve(r.status === "ok");
-            });
-          },
-        });
-      });
-    },
-    [aiAllowed, bookId],
-  );
-
   // Reading a scan takes minutes, and the reader may have moved to another
   // chapter (or closed) before a page comes back: this says which chapter
   // is on screen now.
@@ -371,7 +386,7 @@ export function Reader({ bookId, chapterId }: { bookId: number; chapterId: numbe
   const readScan = useCallback(
     async (without = false) => {
       if (!scan || scan.running) return;
-      if (!(await agreeToAi("This chapter is scanned: its pages are pictures, not text."))) return;
+      if (!(await agreeToPictures("This chapter is scanned: its pages are pictures, not text."))) return;
       const pages = scan.pages;
       const here = () => shownChapter.current === chapterId;
       setScan({ pages, done: 0, running: true, error: null, failed: [] });
@@ -422,7 +437,7 @@ export function Reader({ bookId, chapterId }: { bookId: number; chapterId: numbe
         if (here()) setScan((s) => (s ? { ...s, running: false, error: errorMessage(e), failed: [] } : s));
       }
     },
-    [scan, agreeToAi, bookId, chapterId],
+    [scan, agreeToPictures, bookId, chapterId],
   );
 
   // ---- diagrams ----
@@ -440,7 +455,7 @@ export function Reader({ bookId, chapterId }: { bookId: number; chapterId: numbe
     async (figure: number, block: number) => {
       const b = content?.blocks[block];
       if (!b || b.type !== "diagram" || readingFigure !== null) return;
-      if (!(await agreeToAi("This diagram is a picture, so the app can't tell which piece stands where."))) return;
+      if (!(await agreeToPictures("This diagram is a picture, so the app can't tell which piece stands where."))) return;
       setReadingFigure(figure);
       const r = await commands.bookFigureRead(chapterId, figure);
       setReadingFigure(null);
@@ -458,7 +473,7 @@ export function Reader({ bookId, chapterId }: { bookId: number; chapterId: numbe
           : "The AI's reading has a mistake in it (a piece missing, or two on one square). Correct it against the book's picture.",
       });
     },
-    [content, readingFigure, agreeToAi, chapterId],
+    [content, readingFigure, agreeToPictures, chapterId],
   );
 
   async function saveDraft(board: string) {
