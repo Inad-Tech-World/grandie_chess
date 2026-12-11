@@ -6,6 +6,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
+    "release": "sh scripts/release.sh",
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",

@@ -82,6 +82,14 @@ Like the Lichess token, the key never goes into the repository and is stored lig
 
 ## Making a release
 
+With everything committed and pushed on `main`, one command does steps 1 and 2:
+
+```sh
+pnpm release 0.4.3
+```
+
+It sets the version in all three files and `Cargo.lock`, commits "Release 0.4.3", tags `v0.4.3` and pushes. It refuses a version that is already tagged. Then continue with step 3. By hand, the steps are:
+
 1. Set the new version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`. All three must match, and the tag must be `v` plus that version. Installed copies compare their own version with `latest.json`, so a release that still carries the old version number is never offered to them. The workflow's `check-version` job stops a mismatched tag before anything is built.
 2. Refresh the lockfile, commit, then tag and push (here for 0.4.0):
 
