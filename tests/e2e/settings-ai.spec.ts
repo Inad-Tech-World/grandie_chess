@@ -54,8 +54,10 @@ test("with a built-in key the AI coach needs no setup", async ({ page }) => {
   await openSettings(page);
   await expect(page.getByText("Included", { exact: true })).toBeVisible();
   await expect(page.getByText(/The AI coach is included/)).toBeVisible();
-  // No key is asked for; the switch and the cloud voice just work.
-  await expect(page.getByLabel("OpenRouter API key")).toHaveCount(0);
+  // No key is asked for; the switch and the cloud voice just work. (The
+  // key field exists, hidden, in the collapsed "Advanced" section: Mantine
+  // keeps collapsed content in the page, so check what is visible.)
+  await expect(page.getByLabel("OpenRouter API key")).toBeHidden();
   await expect(page.getByLabel("Use AI for the coach's words")).toBeEnabled();
   await chooseVoice(page, "Oliver · British man");
   await expect(page.getByRole("button", { name: "Play sample" })).toBeEnabled();
