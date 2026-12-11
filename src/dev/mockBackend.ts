@@ -942,6 +942,14 @@ export function installMockBackend() {
   installFeatureMocks(registerMock, { emit, apply, info, load });
   mockIPC(
     async (cmd, payload) => {
+      // Tests can answer the file picker: `window.__MOCK_OPEN_FILES__` is
+      // what "Open…" returns (once).
+      if (cmd === "plugin:dialog|open") {
+        const w = window as unknown as { __MOCK_OPEN_FILES__?: string[] | null };
+        const files = w.__MOCK_OPEN_FILES__ ?? null;
+        w.__MOCK_OPEN_FILES__ = null;
+        return files;
+      }
       if (cmd.startsWith("plugin:")) return null;
       const handler = handlers[cmd];
       if (!handler) throw appError("other", `mock backend has no command ${cmd}`);

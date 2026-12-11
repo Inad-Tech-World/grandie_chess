@@ -13,6 +13,7 @@ publish = false
 grandie-chess = { path = ".." }
 shakmaty = "0.30"
 tokio = { version = "1", features = ["full"] }
+serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
@@ -26,3 +27,8 @@ path = "src/bin/fake_uci.rs"
 [[bin]]
 name = "calibrate"
 path = "src/bin/calibrate.rs"
+
+# Reports how well a book file (EPUB, PGN) is understood, chapter by chapter.
+[[bin]]
+name = "book-report"
+path = "src/bin/book_report.rs"

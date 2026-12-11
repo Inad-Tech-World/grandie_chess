@@ -99,9 +99,13 @@ impl Default for CoachSettings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AiSettings {
-    /// Use OpenRouter for the coach's words and for voice input. Off until a
-    /// key is saved; the coach falls back to built-in explanations.
+    /// Use OpenRouter for the coach's words and for voice input. Off until
+    /// there is a key (built in, or saved by the user); the coach falls back
+    /// to built-in explanations.
     pub enabled: bool,
+    /// The built-in key has switched AI on once already (see
+    /// `AppState::apply_built_in_ai`), so the user's choice isn't overridden.
+    pub built_in_applied: bool,
     /// Short narration of lines on the board (fast and cheap).
     pub narrate_model: String,
     /// Answers to questions and longer explanations.
@@ -111,6 +115,8 @@ pub struct AiSettings {
     /// Text-to-speech for the cloud voice.
     pub tts_model: String,
     pub tts_voice: String,
+    /// Reads scanned book pages and picture diagrams (a model that sees).
+    pub vision_model: String,
 }
 
 pub const DEFAULT_NARRATE_MODEL: &str = "anthropic/claude-haiku-5.5";
@@ -118,16 +124,24 @@ pub const DEFAULT_EXPLAIN_MODEL: &str = "anthropic/claude-sonnet-5.5";
 pub const DEFAULT_STT_MODEL: &str = "openai/gpt-4o-mini-transcribe";
 pub const DEFAULT_TTS_MODEL: &str = "mistralai/voxtral-mini-tts-3-0";
 pub const DEFAULT_TTS_VOICE: &str = "en_paul_confident";
+/// An OpenRouter preset of the app's own account, set up for reading documents.
+pub const DEFAULT_VISION_MODEL: &str = "@preset/document";
+/// Reads a page or diagram when the model above can't (it gave an error, or
+/// stopped partway). From another maker than the preset's model, so that the
+/// two don't fail on the same pages.
+pub const SECOND_VISION_MODEL: &str = "anthropic/claude-haiku-5.5";
 
 impl Default for AiSettings {
     fn default() -> Self {
         AiSettings {
             enabled: false,
+            built_in_applied: false,
             narrate_model: DEFAULT_NARRATE_MODEL.into(),
             explain_model: DEFAULT_EXPLAIN_MODEL.into(),
             stt_model: DEFAULT_STT_MODEL.into(),
             tts_model: DEFAULT_TTS_MODEL.into(),
             tts_voice: DEFAULT_TTS_VOICE.into(),
+            vision_model: DEFAULT_VISION_MODEL.into(),
         }
     }
 }

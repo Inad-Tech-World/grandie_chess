@@ -23,6 +23,8 @@ const REFERER: &str = "https://github.com/Inad-Tech-World/grandie_chess";
 const TITLE: &str = "Grandie Chess";
 /// Longest a non-streamed request may take.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+/// A whole page takes a model a while to type out.
+const VISION_TIMEOUT: Duration = Duration::from_secs(240);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -221,16 +223,41 @@ pub struct OpenRouter {
     http: reqwest::Client,
     key: String,
     base: String,
+    /// The key is the one built into the app, not the user's own: errors
+    /// about the key or its credits aren't something the user can fix.
+    shared: bool,
 }
 
 impl OpenRouter {
     pub fn new(http: reqwest::Client, key: String) -> Self {
-        OpenRouter { http, key, base: BASE_URL.into() }
+        OpenRouter { http, key, base: BASE_URL.into(), shared: false }
     }
 
     /// For tests against a local server.
     pub fn with_base(http: reqwest::Client, key: String, base: impl Into<String>) -> Self {
-        OpenRouter { http, key, base: base.into() }
+        OpenRouter { http, key, base: base.into(), shared: false }
+    }
+
+    /// Mark the key as the app's built-in one (see [`OpenRouter::shared`]).
+    pub fn shared(mut self, shared: bool) -> Self {
+        self.shared = shared;
+        self
+    }
+
+    /// With the app's built-in key, a refused key or an empty balance is
+    /// nothing the user can act on: say only that AI is unavailable.
+    fn for_user(&self, e: Error) -> Error {
+        match e {
+            Error::NoApiKey(_) | Error::AiQuota(_) if self.shared => {
+                log::warn!("the built-in OpenRouter key failed: {e}");
+                Error::AiQuota("The AI coach isn't available right now. Please try again later.".into())
+            }
+            e => e,
+        }
+    }
+
+    async fn check(&self, response: reqwest::Response) -> Result<reqwest::Response> {
+        check(response).await.map_err(|e| self.for_user(e))
     }
 
     fn post(&self, path: &str) -> reqwest::RequestBuilder {
@@ -245,10 +272,10 @@ impl OpenRouter {
     pub async fn chat(&self, mut req: ChatRequest) -> Result<Completion> {
         req.stream = false;
         let response = self.post("/chat/completions").timeout(REQUEST_TIMEOUT).json(&req).send().await?;
-        let response = check(response).await?;
+        let response = self.check(response).await?;
         let body: Value = response.json().await?;
         if let Some(err) = body.get("error") {
-            return Err(api_error(None, err));
+            return Err(self.for_user(api_error(None, err)));
         }
         let parsed: ChatResponse = serde_json::from_value(body)?;
         let choice = parsed.choices.into_iter().next().ok_or_else(|| Error::Ai("the model returned no answer".into()))?;
@@ -271,7 +298,7 @@ impl OpenRouter {
     ) -> Result<Completion> {
         req.stream = true;
         let response = self.post("/chat/completions").json(&req).send().await?;
-        let response = check(response).await?;
+        let response = self.check(response).await?;
         let mut stream = response.bytes_stream();
         let mut parser = SseParser::default();
         let mut acc = StreamAccumulator::default();
@@ -290,12 +317,51 @@ impl OpenRouter {
                         continue;
                     }
                 };
-                if let Some(text) = acc.push(&value)? {
+                if let Some(text) = acc.push(&value).map_err(|e| self.for_user(e))? {
                     on_text(&text);
                 }
             }
         }
         Ok(acc.finish())
+    }
+
+    /// Ask a model that can see about a picture. (`model` may be a preset,
+    /// such as "@preset/document".) An answer that was cut short is still
+    /// returned, with `cut_off` saying why.
+    pub async fn vision(&self, model: &str, system: &str, prompt: &str, image: &[u8], max_tokens: u32) -> Result<Seen> {
+        let mime = match image {
+            [0x89, b'P', b'N', b'G', ..] => "image/png",
+            [b'G', b'I', b'F', ..] => "image/gif",
+            [b'R', b'I', b'F', b'F', ..] => "image/webp",
+            _ => "image/jpeg",
+        };
+        let data = format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(image));
+        let body = serde_json::json!({
+            "model": model,
+            "max_tokens": max_tokens,
+            "temperature": 0,
+            "usage": { "include": true },
+            "messages": [
+                { "role": "system", "content": system },
+                { "role": "user", "content": [
+                    { "type": "text", "text": prompt },
+                    { "type": "image_url", "image_url": { "url": data } },
+                ] },
+            ],
+        });
+        let response = self.post("/chat/completions").timeout(VISION_TIMEOUT).json(&body).send().await?;
+        let value: Value = self.check(response).await?.json().await?;
+        if let Some(err) = value.get("error") {
+            return Err(self.for_user(api_error(None, err)));
+        }
+        let text = value.pointer("/choices/0/message/content").and_then(Value::as_str).unwrap_or_default().to_string();
+        let cut_off = cut_off(&value);
+        if text.trim().is_empty() && cut_off.is_none() {
+            return Err(Error::Ai("the model returned no answer".into()));
+        }
+        let usage: Usage = value.get("usage").cloned().and_then(|u| serde_json::from_value(u).ok()).unwrap_or_default();
+        let answered_by = value.get("model").and_then(Value::as_str).unwrap_or(model).to_string();
+        Ok(Seen { text, usage, answered_by, cut_off })
     }
 
     /// Speech to text. `wav` is a whole WAV file; `prompt` lists words to
@@ -313,7 +379,7 @@ impl OpenRouter {
             body["language"] = Value::String(l.into());
         }
         let response = self.post("/audio/transcriptions").timeout(REQUEST_TIMEOUT).json(&body).send().await?;
-        let value: Value = check(response).await?.json().await?;
+        let value: Value = self.check(response).await?.json().await?;
         value
             .get("text")
             .and_then(Value::as_str)
@@ -328,7 +394,7 @@ impl OpenRouter {
             body["speed"] = serde_json::json!(s);
         }
         let response = self.post("/audio/speech").timeout(REQUEST_TIMEOUT).json(&body).send().await?;
-        Ok(check(response).await?.bytes().await?.to_vec())
+        Ok(self.check(response).await?.bytes().await?.to_vec())
     }
 
     /// The model catalogue, optionally only models with an output modality
@@ -340,14 +406,14 @@ impl OpenRouter {
             }
             None => "/models".into(),
         };
-        let value: Value = check(self.get(&path).timeout(REQUEST_TIMEOUT).send().await?).await?.json().await?;
+        let value: Value = self.check(self.get(&path).timeout(REQUEST_TIMEOUT).send().await?).await?.json().await?;
         Ok(parse_models(&value))
     }
 
     /// Voices a speech model offers.
     pub async fn voices(&self, model: &str) -> Result<Vec<String>> {
         let value: Value =
-            check(self.get(&format!("/audio/speech/models/{model}")).timeout(REQUEST_TIMEOUT).send().await?).await?.json().await?;
+            self.check(self.get(&format!("/audio/speech/models/{model}")).timeout(REQUEST_TIMEOUT).send().await?).await?.json().await?;
         let model = value.get("data").unwrap_or(&value);
         let voices = model
             .pointer("/output_modalities/0/supported_parameters/voice/values")
@@ -359,7 +425,7 @@ impl OpenRouter {
 
     /// Check the key and how much it may still spend.
     pub async fn key_info(&self) -> Result<AiKeyInfo> {
-        let value: Value = check(self.get("/key").timeout(REQUEST_TIMEOUT).send().await?).await?.json().await?;
+        let value: Value = self.check(self.get("/key").timeout(REQUEST_TIMEOUT).send().await?).await?.json().await?;
         let data = value.get("data").unwrap_or(&value);
         Ok(AiKeyInfo {
             label: data.get("label").and_then(Value::as_str).map(str::to_string),
@@ -402,6 +468,39 @@ async fn check(response: reqwest::Response) -> Result<reqwest::Response> {
     }
     let body: Value = response.json().await.unwrap_or(Value::Null);
     Err(api_error(Some(status.as_u16()), body.get("error").unwrap_or(&body)))
+}
+
+/// A seeing model's answer about a picture.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Seen {
+    pub text: String,
+    pub usage: Usage,
+    /// The model that answered (a preset names the model behind it).
+    pub answered_by: String,
+    /// Why the model stopped before it had finished, when it did: the text
+    /// is then only the start of an answer.
+    pub cut_off: Option<CutOff>,
+}
+
+/// A model stopped before it had finished its answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CutOff {
+    /// It ran into the length limit of the request.
+    Length,
+    /// Its maker's service stopped it, with this reason. Google's models,
+    /// for one, stop with "RECITATION" partway through typing out a page of
+    /// a published book; asking again gives the same.
+    Stopped(String),
+}
+
+/// Whether (and why) the model's answer in `response` was cut short.
+fn cut_off(response: &Value) -> Option<CutOff> {
+    let reason = |name: &str| response.pointer(&format!("/choices/0/{name}")).and_then(Value::as_str);
+    match reason("finish_reason")? {
+        "length" => Some(CutOff::Length),
+        r @ ("error" | "content_filter") => Some(CutOff::Stopped(reason("native_finish_reason").unwrap_or(r).to_string())),
+        _ => None,
+    }
 }
 
 fn api_error(status: Option<u16>, err: &Value) -> Error {
@@ -520,6 +619,21 @@ impl StreamAccumulator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_cut_short_is_told_from_a_whole_one() {
+        let reply =
+            |finish: &str, native: &str| serde_json::json!({ "choices": [{ "finish_reason": finish, "native_finish_reason": native }] });
+        assert_eq!(cut_off(&reply("stop", "STOP")), None);
+        assert_eq!(cut_off(&reply("length", "MAX_TOKENS")), Some(CutOff::Length));
+        // Google's model, partway through a page of a published book.
+        assert_eq!(cut_off(&reply("error", "RECITATION")), Some(CutOff::Stopped("RECITATION".into())));
+        assert_eq!(
+            cut_off(&serde_json::json!({ "choices": [{ "finish_reason": "content_filter" }] })),
+            Some(CutOff::Stopped("content_filter".into()))
+        );
+        assert_eq!(cut_off(&serde_json::json!({ "choices": [{}] })), None);
+    }
 
     #[test]
     fn sse_lines_split_across_chunks() {

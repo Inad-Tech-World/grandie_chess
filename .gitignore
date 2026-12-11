@@ -30,3 +30,9 @@ src-tauri/binaries/
 
 # The Lichess token built into local builds (see src-tauri/build.rs). Never commit it.
 src-tauri/.lichess-token
+
+# The OpenRouter key built into local builds (see src-tauri/build.rs). Never commit it.
+src-tauri/.openrouter-key
+
+# pdf.js data files, copied from node_modules by scripts/copy-pdfjs.mjs
+public/pdfjs/

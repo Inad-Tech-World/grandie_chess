@@ -171,7 +171,7 @@ export function Board(props: BoardProps) {
   }
 
   return (
-    <div className={props.coaching ? "board-box coaching" : "board-box"} style={{ width: props.size, height: props.size }} data-coaching={props.coaching ? "true" : undefined}>
+    <div className={props.coaching ? "board-box coaching" : "board-box"} style={{ width: props.size, height: props.size }} data-coaching={props.coaching ? "true" : undefined} data-fen={props.fen}>
       <div ref={el} style={{ width: "100%", height: "100%" }} />
       {promotion && <PromotionPicker color={promotion.color} onChoose={choosePromotion} />}
       {props.loading && (

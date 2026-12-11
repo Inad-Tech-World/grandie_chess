@@ -14,14 +14,16 @@ import {
   Stack,
   Switch,
   Text,
+  TextInput,
   Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconPlayerPlay } from "@tabler/icons-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { commands, notifyError, tryCommand, type AiKeyInfo, type AiUsageSummary, type Verbosity, type VoiceOutput } from "../lib/api";
+import { commands, notifyError, tryCommand, type AiKeyInfo, type AiKeyStatus, type AiUsageSummary, type Verbosity, type VoiceOutput } from "../lib/api";
 import { credentialStore } from "../lib/platform";
 import { useDebouncedField } from "../lib/useDebouncedField";
+import { useAiKeys } from "../stores/aiKeys";
 import { useSettings } from "../stores/settings";
 import { CoachSelect } from "./CoachSelect";
 import { COACH_LANGUAGES, updateAi, updateCoach } from "./coachSettings";
@@ -95,34 +97,39 @@ function VoicePicker() {
 /** Settings → the coach and the AI models behind it. */
 export function AiCoachSettings() {
   const { coach, ai } = useSettings((s) => s.settings);
-  const [hasKey, setHasKey] = useState(false);
+  // `own`: the user saved their own key. `builtIn`: this copy of the app
+  // comes with one, so the AI coach needs no setup.
+  const own = useAiKeys((k) => k.own);
+  const builtIn = useAiKeys((k) => k.builtIn);
+  const keys: AiKeyStatus = { own, builtIn };
+  const hasKey = own || builtIn;
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [keyInfo, setKeyInfo] = useState<AiKeyInfo | null>(null);
   const [usage, setUsage] = useState<AiUsageSummary | null>(null);
   const [testing, setTesting] = useState(false);
   const [language, setLanguage] = useDebouncedField(coach.language ?? "English", (v) => void updateCoach({ language: v.trim() || "English" }));
+  const [visionModel, setVisionModel] = useDebouncedField(ai.visionModel ?? "@preset/document", (v) => void updateAi({ visionModel: v.trim() || "@preset/document" }));
   const [rate, setRate] = useState(coach.speechRate ?? 1);
   useEffect(() => setRate(coach.speechRate ?? 1), [coach.speechRate]);
 
-  const refreshAccount = useCallback(async (saved: boolean) => {
-    if (!saved) {
+  const refreshAccount = useCallback(async () => {
+    const now = await useAiKeys.getState().refresh();
+    if (!now.own && !now.builtIn) {
       setKeyInfo(null);
       setUsage(null);
-      return;
+      return now;
     }
-    // Offline or a revoked key: just leave the numbers out.
+    // Offline or a revoked key: just leave the numbers out. The balance is
+    // only shown for the user's own key.
     const [info, spent] = await Promise.all([commands.aiKeyInfo(), commands.aiUsage(30)]);
     setKeyInfo(info.status === "ok" ? info.data : null);
     setUsage(spent.status === "ok" ? spent.data : null);
+    return now;
   }, []);
 
   useEffect(() => {
-    void commands.aiKeyStatus().then((r) => {
-      const saved = r.status === "ok" && r.data;
-      setHasKey(saved);
-      void refreshAccount(saved);
-    });
+    void refreshAccount();
   }, [refreshAccount]);
 
   async function saveKey(value: string) {
@@ -131,13 +138,13 @@ export function AiCoachSettings() {
     setSaving(false);
     if (ok === undefined) return;
     const saved = value.trim().length > 0;
-    setHasKey(saved);
     setKey("");
-    // The backend switches AI on with a new key and off without one.
-    await updateAi({ enabled: saved });
-    if (!saved && coach.voiceOutput === "cloud") await updateCoach({ voiceOutput: "system" });
+    const now = await refreshAccount();
+    // The backend switches AI on with a key and off when none is left.
+    const usable = now.own || now.builtIn;
+    await updateAi({ enabled: usable });
+    if (!usable && coach.voiceOutput === "cloud") await updateCoach({ voiceOutput: "system" });
     notifications.show({ color: "green", message: saved ? `OpenRouter key saved in your ${credentialStore}` : "OpenRouter key removed" });
-    void refreshAccount(saved);
   }
 
   async function testVoice() {
@@ -156,6 +163,31 @@ export function AiCoachSettings() {
       ? `Credits used: ${money(keyInfo.usage)} of ${money(keyInfo.limit)}`
       : `Credits used: ${money(keyInfo.usage)}${keyInfo.isFreeTier ? " (free tier)" : ""}`
     : null;
+
+  const keyField = (
+    <>
+      <Group align="flex-end" gap="xs">
+        <PasswordInput
+          label="OpenRouter API key"
+          placeholder={keys.own ? "•••••• (saved)" : "sk-or-…"}
+          value={key}
+          onChange={(e) => setKey(e.currentTarget.value)}
+          style={{ flex: 1 }}
+        />
+        <Button onClick={() => void saveKey(key)} disabled={!key.trim()} loading={saving}>
+          Save key
+        </Button>
+        {keys.own && (
+          <Button variant="default" onClick={() => void saveKey("")} disabled={saving}>
+            Remove key
+          </Button>
+        )}
+      </Group>
+      <Anchor size="xs" component="button" onClick={() => void openUrl("https://openrouter.ai/keys")}>
+        Get a key at openrouter.ai/keys
+      </Anchor>
+    </>
+  );
 
   return (
     <>
@@ -241,43 +273,31 @@ export function AiCoachSettings() {
 
       <Card withBorder radius="lg" padding="lg">
         <Group justify="space-between" mb="sm">
-          <Text fw={600}>AI coach (OpenRouter)</Text>
-          {hasKey && (
+          <Text fw={600}>{keys.builtIn ? "AI coach" : "AI coach (OpenRouter)"}</Text>
+          {keys.own ? (
             <Badge color="green" variant="light">
               OpenRouter key saved
             </Badge>
+          ) : (
+            keys.builtIn && (
+              <Badge color="green" variant="light">
+                Included
+              </Badge>
+            )
           )}
         </Group>
         <Stack gap="sm">
           <Text size="sm" c="dimmed">
-            With an OpenRouter key, the coach puts the engine's lines into its own words, answers your questions and understands your voice. Without
-            one, it still demonstrates every move with built-in explanations.
+            {keys.builtIn
+              ? "The AI coach is included: it puts the engine's lines into its own words, answers your questions and understands your voice. Switched off, the coach still demonstrates every move with built-in explanations."
+              : "With an OpenRouter key, the coach puts the engine's lines into its own words, answers your questions and understands your voice. Without one, it still demonstrates every move with built-in explanations."}
           </Text>
-          <Group align="flex-end" gap="xs">
-            <PasswordInput
-              label="OpenRouter API key"
-              placeholder={hasKey ? "•••••• (saved)" : "sk-or-…"}
-              value={key}
-              onChange={(e) => setKey(e.currentTarget.value)}
-              style={{ flex: 1 }}
-            />
-            <Button onClick={() => void saveKey(key)} disabled={!key.trim()} loading={saving}>
-              Save key
-            </Button>
-            {hasKey && (
-              <Button variant="default" onClick={() => void saveKey("")} disabled={saving}>
-                Remove key
-              </Button>
-            )}
-          </Group>
-          <Anchor size="xs" component="button" onClick={() => void openUrl("https://openrouter.ai/keys")}>
-            Get a key at openrouter.ai/keys
-          </Anchor>
+          {!keys.builtIn && keyField}
           <Tooltip label="Save an OpenRouter key first" disabled={hasKey}>
             <div>
               <Switch
                 label="Use AI for the coach's words"
-                description="Positions, moves and recorded speech are sent to OpenRouter while this is on. Requests are charged to your OpenRouter account."
+                description={`Positions, moves, recorded speech and the book passages you ask about are sent to OpenRouter (an AI service) while this is on.${keys.own ? " Requests are charged to your OpenRouter account." : ""}`}
                 checked={hasKey && (ai.enabled ?? false)}
                 disabled={!hasKey}
                 onChange={(e) => void updateAi({ enabled: e.currentTarget.checked })}
@@ -288,10 +308,25 @@ export function AiCoachSettings() {
             <Text size="xs" c="dimmed">
               {creditLine}
               {creditLine && usage ? " · " : ""}
-              {usage ? `Last 30 days in Grandie: ${usage.requests} request${usage.requests === 1 ? "" : "s"}, ${money(usage.cost)}` : ""}
+              {usage ? `Last 30 days in Grandie: ${usage.requests} request${usage.requests === 1 ? "" : "s"}${keys.own ? `, ${money(usage.cost)}` : ""}` : ""}
             </Text>
           )}
           <Accordion variant="contained" radius="md" chevronPosition="left">
+            {keys.builtIn && (
+              <Accordion.Item value="own-key">
+                <Accordion.Control>
+                  <Text size="sm">Advanced: use my own OpenRouter key</Text>
+                </Accordion.Control>
+                <Accordion.Panel>
+                  <Stack gap="xs">
+                    <Text size="xs" c="dimmed">
+                      Optional. Your own key is used instead of the included one, and requests are charged to your OpenRouter account.
+                    </Text>
+                    {keyField}
+                  </Stack>
+                </Accordion.Panel>
+              </Accordion.Item>
+            )}
             <Accordion.Item value="models">
               <Accordion.Control>
                 <Text size="sm">Advanced: AI models</Text>
@@ -314,6 +349,12 @@ export function AiCoachSettings() {
                   />
                   <ModelSelect label="Speech to text" description="Understands what you say." modality="transcription" value={ai.sttModel ?? ""} onChange={(v) => void updateAi({ sttModel: v })} />
                   <ModelSelect label="Cloud voice" description="Speaks for the coach when the cloud voice is chosen." modality="speech" value={ai.ttsModel ?? ""} onChange={(v) => void updateAi({ ttsModel: v })} />
+                  <TextInput
+                    label="Reading books"
+                    description="Reads scanned pages and picture diagrams of your books. An OpenRouter model that accepts pictures, or a preset such as @preset/document."
+                    value={visionModel}
+                    onChange={(e) => setVisionModel(e.currentTarget.value)}
+                  />
                 </Stack>
               </Accordion.Panel>
             </Accordion.Item>

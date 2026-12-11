@@ -17,6 +17,8 @@ pub enum Purpose {
     Transcribe,
     Speech,
     PlayerStyle,
+    /// Reading a book's scanned pages and picture diagrams.
+    ReadBook,
 }
 
 impl Purpose {
@@ -27,6 +29,7 @@ impl Purpose {
             Purpose::Transcribe => "transcribe",
             Purpose::Speech => "speech",
             Purpose::PlayerStyle => "player_style",
+            Purpose::ReadBook => "read_book",
         }
     }
 }

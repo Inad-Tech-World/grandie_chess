@@ -15,6 +15,7 @@ import { PuzzlesScreen } from "../screens/PuzzlesScreen";
 import { ProgressScreen } from "../screens/ProgressScreen";
 import { DatabaseScreen } from "../screens/DatabaseScreen";
 import { OpeningsScreen } from "../screens/OpeningsScreen";
+import { BooksScreen } from "../screens/BooksScreen";
 import { MastersScreen } from "../screens/MastersScreen";
 
 function Welcome() {
@@ -68,6 +69,7 @@ export function Shell() {
             {section === "database" && <DatabaseScreen />}
             {section === "openings" && <OpeningsScreen />}
             {section === "masters" && <MastersScreen />}
+            {section === "books" && <BooksScreen />}
             {section === "puzzles" && <PuzzlesScreen />}
             {section === "progress" && <ProgressScreen />}
           </ErrorBoundary>

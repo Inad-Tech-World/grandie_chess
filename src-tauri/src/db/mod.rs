@@ -224,6 +224,65 @@ const MIGRATIONS: &[&str] = &[
         updated_at INTEGER NOT NULL
     );
     "#,
+    // 6: the book library. A book's original file lives in books/<id>/; its
+    // chapters keep the text extracted from it (raw) and that text with its
+    // moves placed (content), both as zstd-compressed JSON.
+    r#"
+    CREATE TABLE books (
+        id INTEGER PRIMARY KEY,
+        title TEXT NOT NULL,
+        author TEXT,
+        format TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        sha256 TEXT NOT NULL UNIQUE,
+        size INTEGER NOT NULL,
+        pages INTEGER,
+        language TEXT,
+        -- The user agreed to parts of this book going to the AI service.
+        ai_allowed INTEGER NOT NULL DEFAULT 0,
+        added_at INTEGER NOT NULL,
+        opened_at INTEGER,
+        last_chapter INTEGER
+    );
+
+    CREATE TABLE book_chapters (
+        id INTEGER PRIMARY KEY,
+        book_id INTEGER NOT NULL REFERENCES books (id) ON DELETE CASCADE,
+        idx INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        level INTEGER NOT NULL DEFAULT 0,
+        page_from INTEGER,
+        page_to INTEGER,
+        raw BLOB,
+        content BLOB,
+        parser_version INTEGER NOT NULL DEFAULT 0,
+        stats TEXT,
+        error TEXT,
+        pos_block INTEGER NOT NULL DEFAULT 0,
+        pos_sentence INTEGER NOT NULL DEFAULT 0,
+        done INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (book_id, idx)
+    );
+
+    -- Scanned pages as an AI model typed them out (so no page is paid for
+    -- twice): the page's blocks as zstd-compressed JSON.
+    CREATE TABLE book_pages (
+        book_id INTEGER NOT NULL REFERENCES books (id) ON DELETE CASCADE,
+        page INTEGER NOT NULL,
+        blocks BLOB NOT NULL,
+        PRIMARY KEY (book_id, page)
+    );
+
+    -- Positions of a book's diagrams, by the picture's hash: worked out once
+    -- (from the text, by the recogniser or AI) or corrected by the user.
+    CREATE TABLE book_diagrams (
+        book_id INTEGER NOT NULL REFERENCES books (id) ON DELETE CASCADE,
+        hash TEXT NOT NULL,
+        board TEXT NOT NULL,
+        source TEXT NOT NULL,
+        PRIMARY KEY (book_id, hash)
+    );
+    "#,
 ];
 
 /// Work a migration's SQL can't do, run in the same transaction.

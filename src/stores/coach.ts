@@ -4,8 +4,8 @@
 // is stopped. One runner for the whole app, so only one coach talks at once.
 
 import { create } from "zustand";
-import type { CoachScript, CoachShape } from "../bindings";
-import { currentSpeaker, type Speaker } from "../coach/speech";
+import type { CoachScript, CoachShape, CoachStep, NodeRef, ReadCue } from "../bindings";
+import { currentSpeaker, speechMs, spoken, type Speaker } from "../coach/speech";
 import { playSound, soundForSan } from "../lib/sounds";
 import { useSettings } from "./settings";
 
@@ -33,6 +33,13 @@ interface CoachState {
   shapes: CoachShape[];
   caption: string | null;
   notice: string | null;
+  /** The sentence of a book being read aloud (see the "read" step). */
+  reading: { block: number; sentence: number } | null;
+  /** The book move the board is on while reading; null off the book's moves. */
+  readNode: NodeRef | null;
+  /** The position reading jumped to when it isn't one of the book's moves
+   *  (a diagram on its own). */
+  readFen: string | null;
   /** Conversation and narration log, per screen. */
   transcripts: Record<string, TranscriptEntry[]>;
   /** Scripts by id, for replaying from the transcript. */
@@ -94,7 +101,68 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+type ReadStep = Extract<CoachStep, { type: "read" }>;
+
+/** How far through the spoken line (0 to 1) the cue at `offset` comes. The
+ *  voice says more than is written ("Nxb4" is "knight takes b4"), so this is
+ *  measured on what is spoken. */
+function cueFraction(text: string, offset: number, spokenLength: number): number {
+  if (spokenLength <= 0) return 0;
+  return Math.min(1, spoken(text.slice(0, offset)).length / spokenLength);
+}
+
 export const useCoach = create<CoachState>()((set, get) => {
+  /** Read a book sentence aloud, changing the board at its cues. A cue that
+   *  hasn't fired when the line ends is applied then, so the board is always
+   *  right at the end of a sentence. */
+  async function read(step: ReadStep, anim: number, signal: AbortSignal) {
+    set({ reading: { block: step.block, sentence: step.sentence } });
+    const line = spoken(step.text);
+    const fractions = step.cues.map((c) => cueFraction(step.text, c.offset, line.length));
+    let next = 0;
+    let ended = false;
+    const apply = (cue: ReadCue) => {
+      set({ fen: cue.fen, lastMove: cue.lastMove, readNode: cue.node, readFen: cue.node ? null : cue.fen });
+      if (cue.kind === "move") playSound(soundForSan(cue.san ?? ""));
+      else if (cue.kind === "back") playSound("move");
+    };
+    /** Apply the next cue; cues at the same place (take back, then play)
+     *  follow each other at the speed of the animation. */
+    const fire = async () => {
+      const cue = step.cues[next++];
+      apply(cue);
+      if (next < step.cues.length && step.cues[next].offset === cue.offset) await sleep(anim + 80, signal);
+    };
+    // Aborted when the line is over (spoken, skipped or stopped), so the
+    // wait for a cue's moment ends with it.
+    const lineOver = new AbortController();
+    const follow = async (durationMs: number) => {
+      const started = performance.now();
+      while (!ended && next < step.cues.length) {
+        const wait = started + fractions[next] * durationMs - performance.now();
+        if (wait > 0) await sleep(wait, lineOver.signal);
+        if (ended) return;
+        await fire();
+      }
+    };
+    if (line.trim()) {
+      const lineAbort = new AbortController();
+      const onAbort = () => lineAbort.abort();
+      signal.addEventListener("abort", onAbort, { once: true });
+      currentLine = lineAbort;
+      let following: Promise<void> | null = null;
+      await speaker!.speak(line, lineAbort.signal, (ms) => {
+        following ??= follow(ms || speechMs(line));
+      });
+      ended = true;
+      lineOver.abort();
+      signal.removeEventListener("abort", onAbort);
+      currentLine = null;
+      await following;
+    }
+    while (next < step.cues.length && !signal.aborted) await fire();
+  }
+
   async function run(script: CoachScript, myGen: number, signal: AbortSignal) {
     const anim = useSettings.getState().settings.animationMs;
     for (let i = get().index; i < script.steps.length; i++) {
@@ -112,7 +180,8 @@ export const useCoach = create<CoachState>()((set, get) => {
           const onAbort = () => lineAbort.abort();
           signal.addEventListener("abort", onAbort, { once: true });
           currentLine = lineAbort;
-          await speaker!.speak(step.text, lineAbort.signal);
+          // The caption keeps the notation; the voice gets words.
+          await speaker!.speak(spoken(step.text), lineAbort.signal);
           signal.removeEventListener("abort", onAbort);
           currentLine = null;
           break;
@@ -137,6 +206,14 @@ export const useCoach = create<CoachState>()((set, get) => {
         case "pause":
           await sleep(step.ms, signal);
           break;
+        case "read": {
+          // Fetch the next lines' audio while this one plays (cloud voice).
+          for (const ahead of script.steps.slice(i + 1, i + 6)) {
+            if (ahead.type === "read" && ahead.text.trim()) speaker!.prepare?.(spoken(ahead.text));
+          }
+          await read(step, anim, signal);
+          break;
+        }
       }
     }
     if (myGen !== generation) return;
@@ -146,10 +223,12 @@ export const useCoach = create<CoachState>()((set, get) => {
       start(next.script, next.owner);
       return;
     }
-    // Let the last position sink in, then give the board back.
-    if (script.startFen) await sleep(900, signal);
+    // Let the last position sink in, then give the board back. (A book
+    // being read keeps its own place, so there is nothing to wait for.)
+    const reading = script.steps.some((s) => s.type === "read");
+    if (script.startFen && !reading) await sleep(900, signal);
     if (myGen !== generation) return;
-    set({ fen: null, lastMove: null, index: 0 });
+    set({ fen: null, lastMove: null, index: 0, reading: null });
   }
 
   let currentLine: AbortController | null = null;
@@ -193,6 +272,9 @@ export const useCoach = create<CoachState>()((set, get) => {
     shapes: [],
     caption: null,
     notice: null,
+    reading: null,
+    readNode: null,
+    readFen: null,
     transcripts: {},
     scripts: {},
 
@@ -260,7 +342,7 @@ export const useCoach = create<CoachState>()((set, get) => {
       speaker?.cancel();
       resumeWaiter?.();
       resumeWaiter = null;
-      set({ status: "idle", fen: null, lastMove: null, shapes: [], caption: null, index: 0 });
+      set({ status: "idle", fen: null, lastMove: null, shapes: [], caption: null, index: 0, reading: null });
     },
 
     replay: (scriptId) => {

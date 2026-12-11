@@ -68,6 +68,18 @@ The opening explorer's Lichess and Masters databases only answer requests with a
 
 With the GitHub CLI: `gh secret set LICHESS_TOKEN`. The token never goes into the repository: the repository is public, and GitHub's secret scanning reports Lichess tokens it finds. In the app it is stored lightly scrambled, which keeps it out of plain-text scans of the binary but doesn't stop a determined person from extracting it; everyone using the app shares its rate limit. If Lichess ever revokes it, the explorer asks users to add their own token, and a new one only needs the secret updated and a new release. Without the secret, the `check-version` job warns and the release ships without a built-in token.
 
+### 5. Built-in OpenRouter key (recommended)
+
+The AI coach (its own words, answers to questions, voice input, the cloud voice, and reading scanned books and picture diagrams) calls OpenRouter. Release builds put a key into the app so users never have to get one. Add it as an Actions secret:
+
+| Secret | Value |
+|---|---|
+| `OPENROUTER_API_KEY` | an OpenRouter API key (`sk-or-…`) |
+
+With the GitHub CLI: `gh secret set OPENROUTER_API_KEY`. For local builds, put the key in the untracked file `src-tauri/.openrouter-key` (then `touch src-tauri/build.rs`).
+
+Like the Lichess token, the key never goes into the repository and is stored lightly scrambled in the app. That doesn't stop a determined person from extracting it, and everything every user does with AI is charged to it, so **give the key a credit limit at openrouter.ai** and use a key that nothing else depends on. If it is ever revoked or runs out, the coach says AI is unavailable and falls back to its built-in explanations; a user's own key (Settings → AI coach → Advanced) always takes precedence. Without the secret, the `check-version` job warns and the release asks users for their own key.
+
 ## Making a release
 
 1. Set the new version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`. All three must match, and the tag must be `v` plus that version. Installed copies compare their own version with `latest.json`, so a release that still carries the old version number is never offered to them. The workflow's `check-version` job stops a mismatched tag before anything is built.

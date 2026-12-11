@@ -1,15 +1,5 @@
 import { Tooltip } from "@mantine/core";
-import {
-  IconBook2,
-  IconChartLine,
-  IconCpu,
-  IconCrown,
-  IconDatabase,
-  IconMicroscope,
-  IconPlayerPlay,
-  IconPuzzle,
-  IconSettings,
-} from "@tabler/icons-react";
+import { IconBook2, IconBooks, IconChartLine, IconCpu, IconCrown, IconDatabase, IconMicroscope, IconPlayerPlay, IconPuzzle, IconSettings } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { openAnalysis, openNewGame } from "../lib/actions";
 import { shortcut } from "../lib/platform";
@@ -60,6 +50,7 @@ export function Sidebar() {
     { label: "Database", icon: <IconDatabase size={22} stroke={1.7} />, active: section === "database", onClick: screen("database"), hint: "Your games" },
     { label: "Openings", icon: <IconBook2 size={22} stroke={1.7} />, active: section === "openings", onClick: screen("openings"), hint: "Opening explorer and repertoire" },
     { label: "Masters", icon: <IconCrown size={22} stroke={1.7} />, active: section === "masters", onClick: screen("masters"), hint: "Learn from famous players and their games" },
+    { label: "Books", icon: <IconBooks size={22} stroke={1.7} />, active: section === "books", onClick: screen("books"), hint: "Study chess books on the board" },
     { label: "Puzzles", icon: <IconPuzzle size={22} stroke={1.7} />, active: section === "puzzles", onClick: screen("puzzles"), hint: "Tactics training" },
     { label: "Progress", icon: <IconChartLine size={22} stroke={1.7} />, active: section === "progress", onClick: screen("progress"), hint: "Your improvement over time" },
     { label: "Engines", icon: <IconCpu size={22} stroke={1.7} />, active: section === "engines", onClick: screen("engines"), hint: "Engines and networks" },

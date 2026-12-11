@@ -28,7 +28,9 @@ export function install(register: Register, _helpers: MockHelpers) {
   let keySaved = false;
   let requests = 0;
 
-  register("ai_key_status", () => keySaved);
+  // Tests set `window.__MOCK_AI_BUILT_IN__` for a build that ships with a key.
+  const builtIn = () => (window as unknown as { __MOCK_AI_BUILT_IN__?: boolean }).__MOCK_AI_BUILT_IN__ === true;
+  register("ai_key_status", () => ({ own: keySaved, builtIn: builtIn() }));
   register("ai_key_set", (a) => {
     const key = String(a.key ?? "").trim();
     if (!key) {
@@ -40,10 +42,7 @@ export function install(register: Register, _helpers: MockHelpers) {
     keySaved = true;
     return null;
   });
-  register("ai_key_info", () => {
-    if (!keySaved) throw { kind: "noApiKey", message: "Add an OpenRouter API key in Settings → AI coach to use AI features." };
-    return { label: "mock key", usage: 0.42, limit: 5, isFreeTier: false };
-  });
+  register("ai_key_info", () => (keySaved ? { label: "mock key", usage: 0.42, limit: 5, isFreeTier: false } : null));
   register("ai_models", (a) => MODELS[String(a.modality ?? "text")] ?? []);
   register("ai_voices", (a) => VOICES[String(a.model ?? "")] ?? []);
   register("ai_usage", () => ({ requests, tokensIn: requests * 900, tokensOut: requests * 120, cost: requests * 0.0004 }));
@@ -52,7 +51,7 @@ export function install(register: Register, _helpers: MockHelpers) {
     { id: "leela", name: "Leela (AlphaZero-style)", tagline: "Intuitive and positional, in the spirit of AlphaZero.", available: true, default: false },
   ]);
   register("voice_speak", () => {
-    if (!keySaved) throw { kind: "noApiKey", message: "Add an OpenRouter API key in Settings → AI coach to use AI features." };
+    if (!keySaved && !builtIn()) throw { kind: "noApiKey", message: "This copy of Grandie Chess has no AI key. Add an OpenRouter key in Settings → AI coach." };
     requests += 1;
     // No real audio in the mock; the UI must cope with playback failing.
     return "";

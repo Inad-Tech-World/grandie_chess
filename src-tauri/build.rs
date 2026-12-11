@@ -9,37 +9,38 @@ fn main() {
         attributes = attributes.windows_attributes(tauri_build::WindowsAttributes::new_without_app_manifest());
         embed_windows_manifest(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("windows-app-manifest.xml"));
     }
-    embed_lichess_token();
+    embed_secret("GRANDIE_LICHESS_TOKEN", ".lichess-token", "lip_", b"grandie-chess:explorer");
+    embed_secret("GRANDIE_OPENROUTER_KEY", ".openrouter-key", "sk-or-", b"grandie-chess:coach");
     tauri_build::try_build(attributes).expect("failed to run tauri-build");
 }
 
-/// Builds in the Lichess token the opening explorer uses when the user hasn't
-/// saved their own. It comes from the GRANDIE_LICHESS_TOKEN environment
-/// variable (release builds: an Actions secret) or the untracked file
-/// src-tauri/.lichess-token (local builds), and is never committed. It's
-/// stored scrambled with the key in src/secrets.rs, so the binary doesn't
-/// contain it as plain text. Without either, the app asks users for a token.
-fn embed_lichess_token() {
-    const SCRAMBLE: &[u8] = b"grandie-chess:explorer";
-    println!("cargo:rerun-if-env-changed=GRANDIE_LICHESS_TOKEN");
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".lichess-token");
+/// Builds in a secret the app uses when the user hasn't saved their own:
+/// - the Lichess token for the opening explorer (GRANDIE_LICHESS_TOKEN, or
+///   the untracked file src-tauri/.lichess-token);
+/// - the OpenRouter key for the AI coach (GRANDIE_OPENROUTER_KEY, or
+///   src-tauri/.openrouter-key).
+///
+/// Release builds get them from Actions secrets, local builds from the
+/// files; neither is ever committed. Each is stored scrambled with a key
+/// that src/secrets.rs shares, so the binary doesn't contain it as plain
+/// text. Without one, the app asks users for their own.
+fn embed_secret(env: &str, file: &str, prefix: &str, scramble: &[u8]) {
+    println!("cargo:rerun-if-env-changed={env}");
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
     // Only watch the file if it exists: Cargo reruns the script on every
     // build for a missing one. (After creating it, `touch build.rs`.)
     if file.exists() {
         println!("cargo:rerun-if-changed={}", file.display());
     }
-    let token = std::env::var("GRANDIE_LICHESS_TOKEN")
-        .ok()
-        .or_else(|| std::fs::read_to_string(&file).ok())
-        .map(|t| t.trim().to_string())
-        .filter(|t| !t.is_empty());
-    let Some(token) = token else { return };
-    if !token.starts_with("lip_") || token.contains(char::is_whitespace) {
-        println!("cargo:warning=GRANDIE_LICHESS_TOKEN doesn't look like a Lichess token (lip_…); not built in");
+    let secret =
+        std::env::var(env).ok().or_else(|| std::fs::read_to_string(&file).ok()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    let Some(secret) = secret else { return };
+    if !secret.starts_with(prefix) || secret.contains(char::is_whitespace) {
+        println!("cargo:warning={env} doesn't look right (it should start with {prefix}); not built in");
         return;
     }
-    let hex: String = token.bytes().zip(SCRAMBLE.iter().cycle()).map(|(b, k)| format!("{:02x}", b ^ k)).collect();
-    println!("cargo:rustc-env=GRANDIE_LICHESS_TOKEN_X={hex}");
+    let hex: String = secret.bytes().zip(scramble.iter().cycle()).map(|(b, k)| format!("{:02x}", b ^ k)).collect();
+    println!("cargo:rustc-env={env}_X={hex}");
 }
 
 /// Embeds `manifest` in every program this package links (the app and its tests).

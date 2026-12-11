@@ -6,6 +6,7 @@ import type { emit } from "@tauri-apps/api/event";
 import type { AppliedMove, PositionInfo } from "../../bindings";
 import type { Chess } from "chessops/chess";
 import { install as installAi } from "./ai";
+import { install as installBooks } from "./books";
 import { install as installCoach } from "./coach";
 import { install as installMasters } from "./masters";
 
@@ -26,4 +27,5 @@ export function installFeatureMocks(register: Register, helpers: MockHelpers) {
   installAi(register, helpers);
   installCoach(register, helpers);
   installMasters(register, helpers);
+  installBooks(register, helpers);
 }

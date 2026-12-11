@@ -8,19 +8,18 @@ use tauri_specta::Event;
 
 use super::blocking;
 use crate::ai::store::{self, Purpose};
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::events::VoiceLevel;
 use crate::state::AppState;
 use crate::voice::intent::{self, VoiceIntent};
 use crate::voice::recorder::{self, MIN_SECONDS};
 
-/// Start listening. Needs an OpenRouter key (speech is transcribed there).
+/// Start listening. Needs AI access (speech is transcribed there).
 #[tauri::command]
 #[specta::specta]
 pub async fn voice_start(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
-    if state.ai_key().await?.is_none() {
-        return Err(Error::NoApiKey("Voice input uses OpenRouter to understand speech. Add a key in Settings → AI coach.".into()));
-    }
+    // Speech is transcribed by the AI service: fail now, not after recording.
+    state.openrouter().await?;
     let level_app = app.clone();
     let app2 = app.clone();
     blocking(move || {

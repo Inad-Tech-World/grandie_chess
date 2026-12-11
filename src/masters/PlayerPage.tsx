@@ -42,6 +42,7 @@ import {
   type UserOutcome,
 } from "../lib/api";
 import { openDbGame } from "../lib/actions";
+import { useCanFixAiKey } from "../stores/aiKeys";
 import { useApp } from "../stores/app";
 import { useCoach } from "../stores/coach";
 import { gameTitle, masterColorIn, shortName, useMasters, yearOf } from "./store";
@@ -158,6 +159,7 @@ interface Props {
 export function PlayerPage({ player, downloadPhase, onDownload }: Props) {
   const openStudy = useMasters((s) => s.openStudy);
   const setSection = useApp((s) => s.setSection);
+  const canFixKey = useCanFixAiKey();
   const [stats, setStats] = useState<PlayerStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [styleRun, setStyleRun] = useState<{ done: number; total: number } | null>(null);
@@ -416,9 +418,9 @@ export function PlayerPage({ player, downloadPhase, onDownload }: Props) {
             {reportError && (
               <Text size="sm" c="red" role="alert">
                 {reportError.message}{" "}
-                {reportError.needsKey && (
+                {reportError.needsKey && canFixKey && (
                   <Anchor size="sm" component="button" onClick={() => setSection("settings")}>
-                    Add an OpenRouter key in Settings
+                    Open the AI coach settings
                   </Anchor>
                 )}
               </Text>

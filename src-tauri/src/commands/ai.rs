@@ -1,23 +1,37 @@
 //! The OpenRouter key, model catalogue and spending.
 
+use serde::Serialize;
+use specta::Type;
 use tauri::{AppHandle, State};
 
 use super::{blocking, blocking_state, settings_changed};
 use crate::ai::openrouter::{AiKeyInfo, AiModel};
 use crate::ai::store::{self, AiUsageSummary};
 use crate::error::{ErrorKind, Result};
-use crate::secrets::{self, Secret};
+use crate::secrets::{self, Secret, TokenSource};
 use crate::state::AppState;
+
+/// Which OpenRouter keys this copy of the app has.
+#[derive(Debug, Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiKeyStatus {
+    /// The user saved their own key (it is the one in use).
+    pub own: bool,
+    /// A key is built into the app, so AI works without any setup.
+    pub built_in: bool,
+}
 
 #[tauri::command]
 #[specta::specta]
-pub async fn ai_key_status(state: State<'_, AppState>) -> Result<bool> {
-    Ok(state.ai_key().await?.is_some())
+pub async fn ai_key_status(state: State<'_, AppState>) -> Result<AiKeyStatus> {
+    let own = matches!(state.ai_key_source().await, Some((_, TokenSource::Own)));
+    Ok(AiKeyStatus { own, built_in: secrets::built_in_openrouter_key().is_some() })
 }
 
-/// Save (or with an empty string, remove) the OpenRouter key in the system
-/// credential store. A new key is checked with OpenRouter first; saving one
-/// switches AI on, removing it switches AI off.
+/// Save (or with an empty string, remove) the user's own OpenRouter key in
+/// the system credential store. A new key is checked with OpenRouter first
+/// and switches AI on. Removing it switches AI off, unless the app has a
+/// built-in key to fall back on.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_key_set(app: AppHandle, state: State<'_, AppState>, key: String) -> Result<()> {
@@ -34,17 +48,22 @@ pub async fn ai_key_set(app: AppHandle, state: State<'_, AppState>, key: String)
     }
     let stored = key.clone();
     blocking(move || secrets::set(Secret::OpenRouterKey, &stored)).await?;
-    state.set_cached_ai_key((!key.is_empty()).then_some(key.clone()));
-    let settings = state.update_settings(|s| s.ai.enabled = !key.is_empty())?;
+    state.forget_ai_key();
+    let has_key = !key.is_empty() || secrets::built_in_openrouter_key().is_some();
+    let settings = state.update_settings(|s| s.ai.enabled = has_key)?;
     settings_changed(&app, settings);
     Ok(())
 }
 
-/// Credits used and the key's limit.
+/// Credits used and the limit of the user's own key. `None` with the
+/// built-in key: its balance is the app's, not the user's.
 #[tauri::command]
 #[specta::specta]
-pub async fn ai_key_info(state: State<'_, AppState>) -> Result<AiKeyInfo> {
-    state.openrouter().await?.key_info().await
+pub async fn ai_key_info(state: State<'_, AppState>) -> Result<Option<AiKeyInfo>> {
+    match state.ai_key_source().await {
+        Some((_, TokenSource::Own)) => Ok(Some(state.openrouter().await?.key_info().await?)),
+        _ => Ok(None),
+    }
 }
 
 /// OpenRouter's models with an output modality: "text", "speech" or

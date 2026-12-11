@@ -44,7 +44,7 @@ Bundled with lc0 in the Windows build only. Their licence texts are installed in
 
 | Service | How it's used |
 |---|---|
-| [OpenRouter](https://openrouter.ai) | With the user's own API key (kept in the system credential store): the coach's narration and answers (default models: Anthropic Claude Haiku 5.5 and Sonnet 5.5), speech-to-text for voice input, and the optional cloud voice. Nothing is sent unless a key is saved and AI is switched on. |
+| [OpenRouter](https://openrouter.ai) | With the key built into release builds, or the user's own (kept in the system credential store): the coach's narration and answers (default models: Anthropic Claude Haiku 5.5 and Sonnet 5.5), speech-to-text for voice input, the optional cloud voice, and reading scanned book pages and picture diagrams (asked once per book). Nothing is sent while AI is switched off. |
 
 ## Piece sets
 
@@ -76,6 +76,8 @@ Board colour themes are generated CSS; the "brown" board comes from chessground 
 | [rs-fsrs](https://github.com/open-spaced-repetition/rs-fsrs) (spaced repetition) | MIT |
 | [cpal](https://github.com/RustAudio/cpal) (microphone), [hound](https://github.com/ruuda/hound) (WAV) | Apache-2.0 / Apache-2.0 |
 | [zip](https://github.com/zip-rs/zip2), [base64](https://github.com/marshallpierce/rust-base64) | MIT |
+| [pdf.js](https://mozilla.github.io/pdf.js/) (`pdfjs-dist`) | Apache-2.0 |
+| [dom_query](https://github.com/niklak/dom_query) | MIT |
 | [rusqlite](https://github.com/rusqlite/rusqlite) / SQLite | MIT / public domain |
 | [tokio](https://tokio.rs), [reqwest](https://github.com/seanmonstar/reqwest), serde, rayon, zstd, csv, chrono | MIT / Apache-2.0 |
 

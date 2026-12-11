@@ -14,6 +14,7 @@ A chess training app for macOS and Windows, powered by [Leela Chess Zero](https:
 - **A coach that shows you, and talks.** It plays the reply that punishes a mistake on the board, takes the moves back, plays the better line and explains as it goes: in reviews ("Explain on the board", "Coach me through the key moments"), in coached games (it steps in after your mistakes and lets you take the move back), on engine lines ("Why?"), in puzzles and in opening drills. The moves always come from the engine; the coach speaks with your computer's voices, or a neural voice through OpenRouter.
 - **Two coaches**: Stockfish (concrete, calculating) and Leela, the open-source recreation of AlphaZero (intuitive, positional). AlphaZero itself was never released.
 - **Talk to it.** Hold the mic button (or V) to say a move ("knight takes e5"), a command ("take back", "hint") or a question ("why is that bad?").
+- **Study chess books on the board.** Add a book (a PDF, an EPUB, or a PGN file such as a Lichess study export) and it stays in your library. Open a chapter and the text is beside a board: click any move to see it, step through with the arrow keys, or have the coach read the chapter aloud while the pieces move, side lines included. Diagrams become boards you can click. Try your own moves and return to the book, ask the coach about the passage, or open the game on an analysis board. Moves are worked out on your computer (every one is checked to be legal); scanned books and picture diagrams can be read with AI, after asking once per book.
 - **Learn from the masters.** Pick a player (about 250, from PGN Mentor), see how they play (openings, results, an engine-measured style and a written report), replay their games with the coach stopping at the key ideas, or play "Guess the move". A bundled Legends pack holds 20 famous games. PGNs exported from ChessBase can be imported too.
 - **Learn from your mistakes**: positions where you went wrong in reviewed games come back with spaced repetition until you find the better move.
 
@@ -37,7 +38,7 @@ Requires Windows 10 (version 1809 or later) or Windows 11, 64-bit. A DirectX 12 
 
 ## The AI coach (optional)
 
-Everything works without AI: the coach then explains with built-in sentences. To let it explain in its own words, answer questions and understand speech, add an [OpenRouter](https://openrouter.ai/keys) API key in **Settings → AI coach**. The key is stored in the macOS Keychain or Windows Credential Manager and only Rust talks to OpenRouter (the web view can't reach the network). Default models are `anthropic/claude-haiku-5.5` for narration and `anthropic/claude-sonnet-5.5` for answers; any OpenRouter model can be picked. Explanations are cached, so showing one again costs nothing, and Settings shows what you've spent.
+Everything works without AI: the coach then explains with built-in sentences. Release builds come with an [OpenRouter](https://openrouter.ai) key built in, so the coach also explains in its own words, answers questions and understands speech with no setup (see `docs/RELEASING.md`; a build without one asks for your own key in **Settings → AI coach**). Your own key, if you add one, is stored in the macOS Keychain or Windows Credential Manager and takes precedence. Only Rust talks to OpenRouter (the web view can't reach the network). Default models are `anthropic/claude-haiku-5.5` for narration and `anthropic/claude-sonnet-5.5` for answers; any OpenRouter model can be picked. Explanations are cached, so showing one again costs nothing, and Settings shows what you've spent.
 
 ## Build from source
 
@@ -98,6 +99,8 @@ See [`engine/BENCHMARKS.md`](engine/BENCHMARKS.md) for engine speed on an Intel 
 | `src-tauri/src/db/` | SQLite game database, import, position search, explorer |
 | `src-tauri/src/training/` | Repertoire, spaced repetition, puzzles, Glicko-2, progress |
 | `src-tauri/src/net/` | Downloads, Lichess and Chess.com APIs |
+| `src-tauri/src/books/` | The book library: EPUB and PDF text into chapters (`epub.rs`, `layout.rs`), the moves in the text placed on boards (`tokens.rs`, `notation.rs`, `resolve.rs`), diagrams (`diagram.rs`, `ai.rs`), reading aloud (`narrate.rs`), storage (`store.rs`) |
+| `src/books/` | The Books screens, and pdf.js glue (`pdfExtract.ts` takes a PDF's text out, in the window or in Node) |
 | `src-tauri/src/ai/` | OpenRouter client (chat, streaming, tools, speech), the tool-calling agent loop, usage and cache |
 | `src-tauri/src/coach/` | The coach: engines, chess facts, scripts shown on the board, narration, "Ask the coach" |
 | `src-tauri/src/voice/` | Microphone recording and spoken-move understanding |

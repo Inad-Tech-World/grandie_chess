@@ -183,7 +183,7 @@ export function TrainPanel({ size, onDone }: Props) {
   return (
     <div>
       <Group justify="space-between" style={{ width: size }} mb={6}>
-        <Text size="sm" fw={600} aria-live="polite">
+        <Text component="div" size="sm" fw={600} aria-live="polite">
           {phase === "replay" && "Watch the line…"}
           {phase === "waiting" && (item?.isNew ? "New position: what's your move?" : "Your move")}
           {phase === "correct" && (

@@ -55,6 +55,8 @@ tauri-plugin-process = "2"
 # downloads, cpal + hound to record the microphone as WAV.
 base64 = "0.23"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Already in the build through Tauri: reads the pages of EPUB books.
+dom_query = { version = "0.28", default-features = false }
 cpal = "0.18"
 hound = "3.5"
 

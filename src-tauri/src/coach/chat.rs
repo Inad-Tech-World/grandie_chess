@@ -41,6 +41,9 @@ pub struct AskContext {
     pub game: Option<String>,
     /// The player the user is studying (Masters).
     pub player: Option<String>,
+    /// The passage of a book the user is reading (Books).
+    #[serde(default)]
+    pub passage: Option<String>,
 }
 
 /// Callbacks from tools to the UI.
@@ -245,6 +248,9 @@ pub fn system_prompt(coach: &CoachDef, language: &str, student: &str, extra: Opt
     )
 }
 
+/// How much of a book passage goes to the model with a question.
+const MAX_PASSAGE_CHARS: usize = 1500;
+
 /// The user's message with the board context.
 pub fn user_message(ctx: &AskContext, question: &str) -> String {
     let side = parse_fen(&ctx.fen).map(|p| color_name(p.turn()).to_string()).unwrap_or_default();
@@ -258,6 +264,14 @@ pub fn user_message(ctx: &AskContext, question: &str) -> String {
     if let Some(p) = &ctx.player {
         s.push_str(&format!("Player being studied: {p}\n"));
     }
+    if let Some(passage) = ctx.passage.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        // A book can be wrong or out of date: the coach explains it, and
+        // checks its claims like any other.
+        let passage: String = passage.chars().take(MAX_PASSAGE_CHARS).collect();
+        s.push_str(&format!(
+            "The student is reading this passage of a chess book (quoted; old books contain mistakes, so check its claims with the engine before agreeing):\n\"{passage}\"\n"
+        ));
+    }
     s.push_str(&format!("\nQuestion: {question}"));
     s
 }
@@ -268,8 +282,13 @@ mod tests {
 
     #[test]
     fn the_prompt_carries_the_board() {
-        let ctx =
-            AskContext { fen: crate::game::position::START_FEN.into(), recent_moves: vec![], game: Some("your game".into()), player: None };
+        let ctx = AskContext {
+            fen: crate::game::position::START_FEN.into(),
+            recent_moves: vec![],
+            game: Some("your game".into()),
+            player: None,
+            passage: None,
+        };
         let m = user_message(&ctx, "What should I play?");
         assert!(m.contains("Side to move: White") && m.contains("Game: your game") && m.ends_with("What should I play?"));
         let coach = super::super::engine::coach_defs().remove(0);

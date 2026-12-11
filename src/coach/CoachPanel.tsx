@@ -17,6 +17,7 @@ import { commands, events, type AskContext, type ChatTurn, type CoachInfo, type 
 import { errorKind, errorMessage } from "../lib/api";
 import { useApp } from "../stores/app";
 import { useCoach, useTranscript } from "../stores/coach";
+import { useCanFixAiKey } from "../stores/aiKeys";
 import { useSettings } from "../stores/settings";
 import { useVoice } from "../voice/useVoice";
 
@@ -62,6 +63,7 @@ export function CoachPanel({ owner, context, fen, onVoiceMove, onVoiceCommand, a
   const transcript = useTranscript(owner);
   const coach = useCoach.getState;
   const aiEnabled = useSettings((s) => s.settings.ai.enabled);
+  const canFixKey = useCanFixAiKey();
   const setSection = useApp((s) => s.setSection);
   const name = useCoachName();
   const [question, setQuestion] = useState("");
@@ -263,7 +265,7 @@ export function CoachPanel({ owner, context, fen, onVoiceMove, onVoiceCommand, a
       {error && (
         <Text size="xs" c="red" mt={6} role="alert">
           {error.message}{" "}
-          {error.needsKey && (
+          {error.needsKey && canFixKey && (
             <Anchor size="xs" component="button" onClick={() => setSection("settings")}>
               Open settings
             </Anchor>
@@ -280,7 +282,7 @@ export function CoachPanel({ owner, context, fen, onVoiceMove, onVoiceCommand, a
         <TextInput
           style={{ flex: 1 }}
           size="xs"
-          placeholder={aiEnabled ? placeholder ?? "Ask the coach… (or hold V to talk)" : "Add an OpenRouter key in Settings to ask questions"}
+          placeholder={aiEnabled ? placeholder ?? "Ask the coach… (or hold V to talk)" : "Switch on the AI coach in Settings to ask questions"}
           value={question}
           disabled={!aiEnabled || !!asking}
           onChange={(e) => setQuestion(e.currentTarget.value)}
@@ -292,7 +294,7 @@ export function CoachPanel({ owner, context, fen, onVoiceMove, onVoiceCommand, a
         <ActionIcon variant="light" aria-label="Send question" disabled={!aiEnabled || !question.trim() || !!asking} onClick={() => void ask(question)}>
           <IconSend size={16} />
         </ActionIcon>
-        <Tooltip label={aiEnabled ? "Hold to talk (or hold V)" : "Voice needs an OpenRouter key"}>
+        <Tooltip label={aiEnabled ? "Hold to talk (or hold V)" : "Voice needs the AI coach (Settings)"}>
           <ActionIcon
             variant={voice.listening ? "filled" : "light"}
             color={voice.listening ? "red" : undefined}

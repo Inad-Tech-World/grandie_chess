@@ -11,6 +11,8 @@ pub struct AppPaths {
     pub networks_dir: PathBuf,
     pub engines_dir: PathBuf,
     pub pgn_dir: PathBuf,
+    /// Uploaded books, one folder each (see `books::store`).
+    pub books_dir: PathBuf,
     pub settings_file: PathBuf,
     pub db_file: PathBuf,
     pub puzzles_db_file: PathBuf,
@@ -23,12 +25,13 @@ impl AppPaths {
             networks_dir: data_dir.join("networks"),
             engines_dir: data_dir.join("engines"),
             pgn_dir: data_dir.join("pgn"),
+            books_dir: data_dir.join("books"),
             settings_file: data_dir.join("settings.json"),
             db_file: data_dir.join("grandie.db"),
             puzzles_db_file: data_dir.join("puzzles.db"),
             data_dir,
         };
-        for dir in [&paths.data_dir, &paths.networks_dir, &paths.engines_dir, &paths.pgn_dir] {
+        for dir in [&paths.data_dir, &paths.networks_dir, &paths.engines_dir, &paths.pgn_dir, &paths.books_dir] {
             std::fs::create_dir_all(dir)?;
         }
         Ok(paths)

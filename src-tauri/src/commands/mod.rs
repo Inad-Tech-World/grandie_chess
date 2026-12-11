@@ -8,6 +8,7 @@
 
 pub mod ai;
 pub mod app;
+pub mod books;
 pub mod coach;
 pub mod db;
 pub mod engines;

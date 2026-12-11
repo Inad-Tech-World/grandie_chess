@@ -7,11 +7,20 @@
 
 import { commands } from "../bindings";
 import { useSettings } from "../stores/settings";
+import { speakable } from "./speakable";
 import { findVoice } from "./voices";
 
+export { sanToSpeech, speakable } from "./speakable";
+
 export interface Speaker {
-  /** Speak a line; resolves when it has finished (or was cancelled). */
-  speak(text: string, signal: AbortSignal): Promise<void>;
+  /**
+   * Speak a line; resolves when it has finished (or was cancelled).
+   * `onStart` is called when the sound begins, with how long the line will
+   * take (an estimate for system voices), so the board can move in step.
+   */
+  speak(text: string, signal: AbortSignal, onStart?: (durationMs: number) => void): Promise<void>;
+  /** Get a line ready ahead of time (the cloud voice fetches its audio). */
+  prepare?(text: string): void;
   cancel(): void;
 }
 
@@ -25,6 +34,12 @@ export function readingMs(text: string, rate = 1): number {
   if (fastMode()) return 30;
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   return Math.min(12_000, Math.max(1_200, (words * 360) / Math.max(0.5, rate)));
+}
+
+/** Roughly how long a voice takes to say a line (about 15 characters a second). */
+export function speechMs(text: string, rate = 1): number {
+  if (fastMode()) return 30;
+  return (text.trim().length * 68) / Math.max(0.5, rate);
 }
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {
@@ -44,8 +59,10 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 
 class SilentSpeaker implements Speaker {
   constructor(private rate: number) {}
-  speak(text: string, signal: AbortSignal) {
-    return wait(readingMs(text, this.rate), signal);
+  speak(text: string, signal: AbortSignal, onStart?: (durationMs: number) => void) {
+    const ms = readingMs(text, this.rate);
+    onStart?.(ms);
+    return wait(ms, signal);
   }
   cancel() {}
 }
@@ -60,7 +77,7 @@ class SystemSpeaker implements Speaker {
     private rate: number,
   ) {}
 
-  speak(text: string, signal: AbortSignal): Promise<void> {
+  speak(text: string, signal: AbortSignal, onStart?: (durationMs: number) => void): Promise<void> {
     if (fastMode()) return wait(30, signal);
     return new Promise((resolve) => {
       if (signal.aborted) return resolve();
@@ -69,6 +86,7 @@ class SystemSpeaker implements Speaker {
       const voice = findVoice(synth.getVoices(), this.voiceName);
       if (voice) u.voice = voice;
       u.rate = this.rate;
+      u.onstart = () => onStart?.(speechMs(text, this.rate));
       let done = false;
       const finish = () => {
         if (done) return;
@@ -97,23 +115,29 @@ class SystemSpeaker implements Speaker {
   }
 }
 
-/** Cloud audio, cached by text so replays cost nothing. */
-const audioCache = new Map<string, string>();
+/** Cloud audio by voice and text, so replays cost nothing. Requests in
+ *  flight are kept too: a line fetched ahead isn't fetched again. */
+const audioCache = new Map<string, Promise<string>>();
 
-async function cloudAudioUrl(text: string): Promise<string> {
-  const hit = audioCache.get(text);
+function cloudAudioUrl(text: string): Promise<string> {
+  const { ai, coach } = useSettings.getState().settings;
+  const key = `${ai.ttsModel}|${ai.ttsVoice}|${coach.speechRate ?? 1}|${text}`;
+  const hit = audioCache.get(key);
   if (hit) return hit;
-  const r = await commands.voiceSpeak(text);
-  if (r.status === "error") throw new Error(r.error.message);
-  const bytes = Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
-  audioCache.set(text, url);
-  if (audioCache.size > 60) {
+  const fetched = commands.voiceSpeak(text).then((r) => {
+    if (r.status === "error") throw new Error(r.error.message);
+    const bytes = Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0));
+    return URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
+  });
+  audioCache.set(key, fetched);
+  // A failed request isn't remembered: the next try asks again.
+  fetched.catch(() => audioCache.delete(key));
+  if (audioCache.size > 80) {
     const first = audioCache.keys().next().value as string;
-    URL.revokeObjectURL(audioCache.get(first)!);
+    void audioCache.get(first)?.then((url) => URL.revokeObjectURL(url)).catch(() => {});
     audioCache.delete(first);
   }
-  return url;
+  return fetched;
 }
 
 class CloudSpeaker implements Speaker {
@@ -123,19 +147,27 @@ class CloudSpeaker implements Speaker {
     private onFallback: (reason: string) => void,
   ) {}
 
-  async speak(text: string, signal: AbortSignal): Promise<void> {
+  prepare(text: string) {
+    if (!fastMode()) void cloudAudioUrl(text).catch(() => {});
+  }
+
+  async speak(text: string, signal: AbortSignal, onStart?: (durationMs: number) => void): Promise<void> {
     if (fastMode()) return wait(30, signal);
     let url: string;
     try {
       url = await cloudAudioUrl(text);
     } catch (e) {
       this.onFallback(e instanceof Error ? e.message : String(e));
-      return this.fallback.speak(text, signal);
+      return this.fallback.speak(text, signal, onStart);
     }
     if (signal.aborted) return;
     await new Promise<void>((resolve) => {
       const audio = new Audio(url);
       this.audio = audio;
+      audio.onplaying = () => {
+        audio.onplaying = null;
+        onStart?.(Number.isFinite(audio.duration) ? audio.duration * 1000 : speechMs(text));
+      };
       const finish = () => {
         audio.onended = null;
         audio.onerror = null;
@@ -189,30 +221,11 @@ export function announce(text: string) {
   announcement?.abort();
   const ctrl = new AbortController();
   announcement = ctrl;
-  void currentSpeaker().speak(text, ctrl.signal);
+  void currentSpeaker().speak(spoken(text), ctrl.signal);
 }
 
-const PIECES: Record<string, string> = { K: "King", Q: "Queen", R: "Rook", B: "Bishop", N: "Knight" };
-
-/** "Nxe5+" -> "Knight takes e5, check". */
-export function sanToSpeech(san: string): string {
-  const check = san.endsWith("#") ? ", checkmate" : san.endsWith("+") ? ", check" : "";
-  const s = san.replace(/[+#!?]+$/, "");
-  if (s === "O-O" || s === "0-0") return `Castles kingside${check}`;
-  if (s === "O-O-O" || s === "0-0-0") return `Castles queenside${check}`;
-  const [body, promo] = s.split("=");
-  const piece = PIECES[body[0]];
-  const rest = piece ? body.slice(1) : body;
-  const capture = rest.includes("x");
-  const [from, to] = capture ? rest.split("x") : ["", rest];
-  const target = to.slice(-2);
-  const disambiguation = (capture ? from : to.slice(0, -2)) || "";
-  let words: string;
-  if (piece) {
-    words = `${piece}${disambiguation ? ` ${disambiguation}` : ""}${capture ? " takes" : " to"} ${target}`;
-  } else {
-    words = capture ? `${from} takes ${target}` : target;
-  }
-  if (promo) words += `, promotes to ${(PIECES[promo[0]] ?? "queen").toLowerCase()}`;
-  return words + check;
+/** `text` as the voice should say it, in the coach's language: notation in
+ *  words ("Nxb4" -> "knight takes b4"). Everything spoken goes through this. */
+export function spoken(text: string): string {
+  return speakable(text, useSettings.getState().settings.coach.language);
 }

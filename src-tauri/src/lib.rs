@@ -2,6 +2,7 @@
 
 pub mod ai;
 pub mod analysis;
+pub mod books;
 pub mod coach;
 pub mod db;
 pub mod engine;
@@ -32,6 +33,24 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .commands(collect_commands![
             commands::app::app_info,
             commands::app::app_log_error,
+            commands::books::books_list,
+            commands::books::book_add,
+            commands::books::book_get,
+            commands::books::book_chapter,
+            commands::books::book_read,
+            commands::books::book_set_position,
+            commands::books::book_rename,
+            commands::books::book_remove,
+            commands::books::book_file_chunk,
+            commands::books::book_set_outline,
+            commands::books::book_chapter_extract,
+            commands::books::book_allow_ai,
+            commands::books::book_page_transcribe,
+            commands::books::book_chapter_set_blocks,
+            commands::books::book_figure_set_board,
+            commands::books::book_figure_read,
+            commands::books::book_cover,
+            commands::books::book_image,
             commands::ai::ai_key_status,
             commands::ai::ai_key_set,
             commands::ai::ai_key_info,
@@ -178,6 +197,9 @@ pub fn run() {
             };
             let state = state::AppState::new(data_dir).map_err(|e| e.to_string())?;
             log::info!("data folder: {}", state.paths.data_dir.display());
+            if let Err(e) = state.apply_built_in_ai() {
+                log::warn!("could not switch the AI coach on: {e}");
+            }
             app.manage(state);
             menu::install(app)?;
             #[cfg(debug_assertions)]

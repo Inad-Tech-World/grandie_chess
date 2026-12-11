@@ -17,7 +17,7 @@ import { useApp, newId } from "../stores/app";
 import { useCoach } from "../stores/coach";
 import { CoachPanel } from "../coach/CoachPanel";
 import { useCoachBoard } from "../coach/useCoachBoard";
-import { announce, sanToSpeech } from "../coach/speech";
+import { announce } from "../coach/speech";
 import { CLASS_STYLE } from "../lib/score";
 import type { CoachVerdict, VoiceCommand } from "../bindings";
 import { ScreenLoading } from "../layout/Loading";
@@ -88,7 +88,7 @@ export function PlayScreen({ sessionId }: { sessionId: number }) {
     if (heard.current !== null && moveCount > heard.current) {
       playSound(soundForSan(lastSan));
       // Say the opponent's moves out loud, if asked to.
-      if (announceMoves && opponentMoved && lastSan) announce(sanToSpeech(lastSan));
+      if (announceMoves && opponentMoved && lastSan) announce(lastSan);
     }
     heard.current = moveCount;
   }, [moveCount, lastSan, announceMoves, opponentMoved]);

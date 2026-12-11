@@ -37,6 +37,32 @@ test("a valid key is saved and switches AI on", async ({ page }) => {
   await expect(page.getByText("OpenRouter key saved", { exact: true })).toBeVisible();
 });
 
+test("with a built-in key the AI coach needs no setup", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __MOCK_AI_BUILT_IN__: boolean }).__MOCK_AI_BUILT_IN__ = true;
+  });
+  await page.reload();
+  await openSettings(page);
+  await expect(page.getByText("Included", { exact: true })).toBeVisible();
+  await expect(page.getByText(/The AI coach is included/)).toBeVisible();
+  // No key is asked for; the switch and the cloud voice just work.
+  await expect(page.getByLabel("OpenRouter API key")).toHaveCount(0);
+  await expect(page.getByLabel("Use AI for the coach's words")).toBeEnabled();
+  await expect(page.getByRole("radio", { name: "Cloud voice" })).toBeEnabled();
+  // The shared key's balance is never shown.
+  await expect(page.getByText(/Credits used/)).toHaveCount(0);
+  // Your own key stays possible, under Advanced.
+  await page.getByRole("button", { name: "Advanced: use my own OpenRouter key" }).click();
+  await page.getByLabel("OpenRouter API key").fill("sk-or-v1-0123456789abcdef0123");
+  await page.getByRole("button", { name: "Save key" }).click();
+  await expect(page.getByText("OpenRouter key saved", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Credits used: \$0\.420 of \$5\.00/)).toBeVisible();
+  // Removing it falls back to the included key: AI stays available.
+  await page.getByRole("button", { name: "Remove key" }).click();
+  await expect(page.getByText("Included", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Use AI for the coach's words")).toBeEnabled();
+});
+
 test("coach options persist after a reload", async ({ page }) => {
   await openSettings(page);
   await page.locator("label").filter({ hasText: /^Brief$/ }).click();

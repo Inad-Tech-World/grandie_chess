@@ -1787,6 +1787,7 @@ dependencies = [
  "chrono",
  "cpal",
  "csv",
+ "dom_query",
  "env_logger",
  "futures-util",
  "hex",
@@ -1827,6 +1828,7 @@ name = "grandie-dev-tools"
 version = "0.1.0"
 dependencies = [
  "grandie-chess",
+ "serde_json",
  "shakmaty",
  "tempfile",
  "tokio",

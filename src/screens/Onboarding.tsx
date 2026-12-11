@@ -5,6 +5,7 @@ import { commands, notifyError, unwrap, type BackendResult } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { deviceName } from "../lib/platform";
 import { downloadFraction, useDownloads } from "../stores/downloads";
+import { useAiKeys } from "../stores/aiKeys";
 import { useSettings } from "../stores/settings";
 import { useEngines } from "../stores/engines";
 
@@ -21,6 +22,7 @@ export function Onboarding() {
   const [busy, setBusy] = useState(false);
   const [bench, setBench] = useState<BackendResult | null>(null);
   const [name, setName] = useState("");
+  const aiIncluded = useAiKeys((k) => k.builtIn);
   const [lichess, setLichess] = useState("");
   const [chesscom, setChesscom] = useState("");
   const engines = useEngines((s) => s.engines);
@@ -209,7 +211,9 @@ export function Onboarding() {
             With a username, Grandie imports your games so you can review them, find your weak openings and build your repertoire.
           </Text>
           <Text size="xs" c="dimmed">
-            Tip: add an OpenRouter key in Settings to let the coach explain in its own words and to talk to it.
+            {aiIncluded
+              ? "The AI coach is included: it explains in its own words, and you can talk to it."
+              : "Tip: add an OpenRouter key in Settings to let the coach explain in its own words and to talk to it."}
           </Text>
           <Group justify="flex-end">
             <Button onClick={() => void finish()}>Start playing</Button>

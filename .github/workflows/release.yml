@@ -28,6 +28,7 @@ jobs:
       - name: Tag matches the version in package.json, tauri.conf.json and Cargo.toml
         env:
           LICHESS_TOKEN: ${{ secrets.LICHESS_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           npm_v=$(jq -r .version package.json)
           tauri_v=$(jq -r .version src-tauri/tauri.conf.json)
@@ -39,6 +40,9 @@ jobs:
           fi
           if [ -z "$LICHESS_TOKEN" ]; then
             echo "::warning::No LICHESS_TOKEN secret: this release has no built-in Lichess token, so users must add their own for the opening explorer (docs/RELEASING.md)."
+          fi
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::warning::No OPENROUTER_API_KEY secret: this release has no built-in AI key, so the AI coach and book reading need the user's own OpenRouter key (docs/RELEASING.md)."
           fi
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$npm_v" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match the app version $npm_v. Bump the version (docs/RELEASING.md), commit, and tag v$npm_v."
@@ -157,6 +161,9 @@ jobs:
           # The Lichess token built into the app for the opening explorer
           # (src-tauri/build.rs). Never in the repository.
           GRANDIE_LICHESS_TOKEN: ${{ secrets.LICHESS_TOKEN }}
+          # The OpenRouter key built into the app for the AI coach. Never in
+          # the repository either.
+          GRANDIE_OPENROUTER_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         with:
           # Upload to the draft made by create-release. The tag name is still
           # needed for the download URLs in latest.json.
@@ -223,6 +230,9 @@ jobs:
           # The Lichess token built into the app for the opening explorer
           # (src-tauri/build.rs). Never in the repository.
           GRANDIE_LICHESS_TOKEN: ${{ secrets.LICHESS_TOKEN }}
+          # The OpenRouter key built into the app for the AI coach. Never in
+          # the repository either.
+          GRANDIE_OPENROUTER_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         with:
           # Upload to the draft made by create-release. The tag name is still
           # needed for the download URLs in latest.json.

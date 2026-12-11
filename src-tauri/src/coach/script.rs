@@ -64,6 +64,41 @@ pub enum CoachStep {
     Shapes { shapes: Vec<CoachShape> },
     #[serde(rename_all = "camelCase")]
     Pause { ms: u32 },
+    /// Read a sentence of a book aloud (not captioned or kept in the chat):
+    /// `cues` change the board while it is spoken, and `block`/`sentence`
+    /// say where in the chapter it is, so the reader can highlight it.
+    #[serde(rename_all = "camelCase")]
+    Read { id: String, text: String, block: u32, sentence: u32, cues: Vec<ReadCue> },
+}
+
+/// How a cue changes the board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CueKind {
+    /// Play a move, animated.
+    Move,
+    /// Take a move back, animated.
+    Back,
+    /// Show another position directly.
+    Jump,
+}
+
+/// A change to the board at one point of a line being read. Every cue
+/// carries the whole position, so a cue that fires late (or all at once when
+/// the line ends) still leaves the board right.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadCue {
+    /// Where in the line's text the cue belongs (UTF-16 code units, as
+    /// JavaScript counts them).
+    pub offset: u32,
+    pub kind: CueKind,
+    pub fen: String,
+    pub last_move: Option<String>,
+    /// The move played, for its sound.
+    pub san: Option<String>,
+    /// The book's move the board is on after this cue, if it is one.
+    pub node: Option<crate::books::NodeRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]

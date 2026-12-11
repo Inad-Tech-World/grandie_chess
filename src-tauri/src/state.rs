@@ -15,6 +15,7 @@ use crate::error::{Error, Result};
 use crate::game::session::PlayManager;
 use crate::net::download::http_client;
 use crate::paths::{bundled_lc0, AppPaths};
+use crate::secrets::TokenSource;
 use crate::settings::Settings;
 
 /// Shared state behind every command.
@@ -40,9 +41,9 @@ pub struct AppState {
     pub coach: crate::coach::engine::CoachEngines,
     /// Cancel flags of running coach requests, by request id.
     pub coach_requests: Mutex<HashMap<String, Arc<AtomicBool>>>,
-    /// The OpenRouter key, read from the credential store once. `None` until
-    /// read; `Some(None)` when no key is saved.
-    ai_key: RwLock<Option<Option<String>>>,
+    /// The OpenRouter key in use (the user's own or the built-in one), read
+    /// once. `None` until read; `Some(None)` when there is no key at all.
+    ai_key: RwLock<Option<Option<(String, TokenSource)>>>,
 }
 
 /// A running game review: its cancel flag and, once started, its engine (so
@@ -202,34 +203,52 @@ impl AppState {
         self.coach.close_engine(id).await;
     }
 
-    /// The saved OpenRouter key, if any (cached after the first read).
-    pub async fn ai_key(&self) -> Result<Option<String>> {
+    /// The OpenRouter key in use and where it comes from: the user's own
+    /// from the credential store, or else the one built into the app.
+    pub async fn ai_key_source(&self) -> Option<(String, TokenSource)> {
         if let Some(k) = self.ai_key.read().unwrap().clone() {
-            return Ok(k);
+            return k;
         }
-        let key = crate::commands::blocking(|| crate::secrets::get(crate::secrets::Secret::OpenRouterKey)).await?;
+        let key = crate::commands::blocking(|| Ok(crate::secrets::openrouter_key())).await.ok().flatten();
         *self.ai_key.write().unwrap() = Some(key.clone());
-        Ok(key)
+        key
     }
 
-    /// Forget the cached key after it was changed.
-    pub fn set_cached_ai_key(&self, key: Option<String>) {
-        *self.ai_key.write().unwrap() = Some(key);
+    /// The OpenRouter key in use, if there is one.
+    pub async fn ai_key(&self) -> Result<Option<String>> {
+        Ok(self.ai_key_source().await.map(|(key, _)| key))
     }
 
-    /// An OpenRouter client, or a [`Error::NoApiKey`] the UI turns into an
-    /// "Open AI settings" prompt.
+    /// Read the key again on next use (the user saved or removed their own).
+    pub fn forget_ai_key(&self) {
+        *self.ai_key.write().unwrap() = None;
+    }
+
+    /// An OpenRouter client. Every AI request in the app starts here, so
+    /// this is the one place to check who may use AI (a paid plan, later).
     pub async fn openrouter(&self) -> Result<crate::ai::OpenRouter> {
-        match self.ai_key().await? {
-            Some(key) => Ok(crate::ai::OpenRouter::new(self.http.clone(), key)),
-            None => Err(Error::NoApiKey("Add an OpenRouter API key in Settings → AI coach to use AI features.".into())),
+        match self.ai_key_source().await {
+            Some((key, source)) => Ok(crate::ai::OpenRouter::new(self.http.clone(), key).shared(source == TokenSource::BuiltIn)),
+            None => Err(Error::NoApiKey("This copy of Grandie Chess has no AI key. Add an OpenRouter key in Settings → AI coach.".into())),
         }
     }
 
-    /// True when the coach should use AI for its words: a key is saved and
+    /// True when the coach should use AI for its words: there is a key and
     /// AI is switched on.
     pub async fn ai_ready(&self) -> bool {
-        self.settings().ai.enabled && self.ai_key().await.ok().flatten().is_some()
+        self.settings().ai.enabled && self.ai_key_source().await.is_some()
+    }
+
+    /// With a built-in key the AI coach works from the first start: switch it
+    /// on once. After that the user's own choice in Settings stands.
+    pub fn apply_built_in_ai(&self) -> Result<()> {
+        if crate::secrets::built_in_openrouter_key().is_some() && !self.settings().ai.built_in_applied {
+            self.update_settings(|s| {
+                s.ai.enabled = true;
+                s.ai.built_in_applied = true;
+            })?;
+        }
+        Ok(())
     }
 
     pub fn shutdown(&self) {

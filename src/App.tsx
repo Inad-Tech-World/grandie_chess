@@ -7,6 +7,7 @@ import { theme } from "./theme";
 import { Shell } from "./layout/Shell";
 import { LoadingBlock } from "./layout/Loading";
 import { Onboarding } from "./screens/Onboarding";
+import { useAiKeys } from "./stores/aiKeys";
 import { useSettings } from "./stores/settings";
 import { usePlay } from "./stores/play";
 import { useDownloads } from "./stores/downloads";
@@ -106,6 +107,7 @@ export default function App() {
   useBackendEvents();
   useEffect(() => {
     void load();
+    void useAiKeys.getState().refresh();
   }, [load]);
 
   // Quietly look for updates in release builds (not in dev or browser tests).

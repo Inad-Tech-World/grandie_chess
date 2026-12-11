@@ -14,15 +14,79 @@ export const commands = {
 	 *  (`~/Library/Logs/com.grandie.chess` on macOS) so it can be reported.
 	 */
 	appLogError: (context: string, message: string) => typedError<null, ErrorPayload>(__TAURI_INVOKE("app_log_error", { context, message })),
-	aiKeyStatus: () => typedError<boolean, ErrorPayload>(__TAURI_INVOKE("ai_key_status")),
+	booksList: () => typedError<Book[], ErrorPayload>(__TAURI_INVOKE("books_list")),
+	/**  Add a file the user chose to the library. */
+	bookAdd: (path: string) => typedError<AddedBook, ErrorPayload>(__TAURI_INVOKE("book_add", { path })),
+	bookGet: (id: number) => typedError<BookDetail, ErrorPayload>(__TAURI_INVOKE("book_get", { id })),
+	bookChapter: (chapterId: number) => typedError<ChapterView, ErrorPayload>(__TAURI_INVOKE("book_chapter", { chapterId })),
 	/**
-	 *  Save (or with an empty string, remove) the OpenRouter key in the system
-	 *  credential store. A new key is checked with OpenRouter first; saving one
-	 *  switches AI on, removing it switches AI off.
+	 *  The next stretch of a chapter to read aloud, from `from`. `board` is the
+	 *  book move the board is showing.
+	 */
+	bookRead: (chapterId: number, from: ReadPosition, board: {
+	game: number,
+	node: number,
+} | null) => typedError<ReadChunk, ErrorPayload>(__TAURI_INVOKE("book_read", { chapterId, from, board })),
+	/**  Remember where the reader is in a chapter. */
+	bookSetPosition: (chapterId: number, position: ReadPosition, done: boolean) => typedError<null, ErrorPayload>(__TAURI_INVOKE("book_set_position", { chapterId, position, done })),
+	bookRename: (id: number, title: string, author: string | null) => typedError<null, ErrorPayload>(__TAURI_INVOKE("book_rename", { id, title, author })),
+	/**  Remove a book and everything kept for it. */
+	bookRemove: (id: number) => typedError<null, ErrorPayload>(__TAURI_INVOKE("book_remove", { id })),
+	bookFileChunk: (id: number, offset: number | null) => typedError<FileChunk, ErrorPayload>(__TAURI_INVOKE("book_file_chunk", { id, offset })),
+	bookSetOutline: (id: number, outline: BookOutline_Deserialize) => typedError<BookDetail, ErrorPayload>(__TAURI_INVOKE("book_set_outline", { id, outline })),
+	/**
+	 *  The text the window took out of a PDF chapter's pages: lay it out, place
+	 *  its moves, keep it, and give back the chapter ready to read.
+	 */
+	bookChapterExtract: (chapterId: number, extract: PdfExtract, images: PageImage[]) => typedError<ChapterView, ErrorPayload>(__TAURI_INVOKE("book_chapter_extract", { chapterId, extract, images })),
+	/**  The user agreed that parts of this book may go to the AI service. */
+	bookAllowAi: (id: number) => typedError<null, ErrorPayload>(__TAURI_INVOKE("book_allow_ai", { id })),
+	/**
+	 *  Have the AI model type out a scanned page (`image` is the page as a
+	 *  JPEG or PNG, base64). A page read before comes from the book's own
+	 *  store, so it is never paid for twice.
+	 */
+	bookPageTranscribe: (bookId: number, page: number, image: string) => typedError<RawBlock_Serialize[], ErrorPayload>(__TAURI_INVOKE("book_page_transcribe", { bookId, page, image })),
+	/**
+	 *  Store a chapter's text as blocks (a scanned chapter, once its pages have
+	 *  been typed out) and give back the chapter ready to read.
+	 */
+	bookChapterSetBlocks: (chapterId: number, blocks: RawBlock_Deserialize[]) => typedError<ChapterView, ErrorPayload>(__TAURI_INVOKE("book_chapter_set_blocks", { chapterId, blocks })),
+	/**
+	 *  Set the position of a chapter's `figure`-th diagram (the user put it
+	 *  right on a board). The chapter is prepared again from it.
+	 */
+	bookFigureSetBoard: (chapterId: number, figure: number, board: string) => typedError<ChapterView, ErrorPayload>(__TAURI_INVOKE("book_figure_set_board", { chapterId, figure, board })),
+	/**
+	 *  Have the AI model read a chapter's `figure`-th diagram from its
+	 *  picture. Nothing is changed: the reading is a draft, shown on a board
+	 *  for the user to check and correct before it is kept.
+	 */
+	bookFigureRead: (chapterId: number, figure: number) => typedError<FigureReading, ErrorPayload>(__TAURI_INVOKE("book_figure_read", { chapterId, figure })),
+	/**  A book's cover as a `data:` URL, or `None` when it has none. */
+	bookCover: (id: number) => typedError<string | null, ErrorPayload>(__TAURI_INVOKE("book_cover", { id })),
+	/**  One of a book's pictures (a diagram or an illustration) as a `data:` URL. */
+	bookImage: (id: number, name: string) => typedError<string, ErrorPayload>(__TAURI_INVOKE("book_image", { id, name })),
+	aiKeyStatus: () => typedError<AiKeyStatus, ErrorPayload>(__TAURI_INVOKE("ai_key_status")),
+	/**
+	 *  Save (or with an empty string, remove) the user's own OpenRouter key in
+	 *  the system credential store. A new key is checked with OpenRouter first
+	 *  and switches AI on. Removing it switches AI off, unless the app has a
+	 *  built-in key to fall back on.
 	 */
 	aiKeySet: (key: string) => typedError<null, ErrorPayload>(__TAURI_INVOKE("ai_key_set", { key })),
-	/**  Credits used and the key's limit. */
-	aiKeyInfo: () => typedError<AiKeyInfo, ErrorPayload>(__TAURI_INVOKE("ai_key_info")),
+	/**
+	 *  Credits used and the limit of the user's own key. `None` with the
+	 *  built-in key: its balance is the app's, not the user's.
+	 */
+	aiKeyInfo: () => typedError<{
+	label: string | null,
+	/**  Credits used so far. */
+	usage: number | null,
+	/**  Spending limit, if one is set. */
+	limit: number | null,
+	isFreeTier: boolean,
+} | null, ErrorPayload>(__TAURI_INVOKE("ai_key_info")),
 	/**
 	 *  OpenRouter's models with an output modality: "text", "speech" or
 	 *  "transcription". The catalogue is public, so this works without a key.
@@ -80,7 +144,7 @@ export const commands = {
 	mastersWalkthrough: (request: WalkthroughRequest) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("masters_walkthrough", { request })),
 	/**  Score a guess in "Guess the move" and explain the master's choice. */
 	mastersGuess: (fen: string, guess: string, masterMove: string, masterName: string, coachId: string | null) => typedError<GuessResult, ErrorPayload>(__TAURI_INVOKE("masters_guess", { fen, guess, masterMove, masterName, coachId })),
-	/**  Start listening. Needs an OpenRouter key (speech is transcribed there). */
+	/**  Start listening. Needs AI access (speech is transcribed there). */
 	voiceStart: () => typedError<null, ErrorPayload>(__TAURI_INVOKE("voice_start")),
 	/**
 	 *  Stop listening, transcribe, and work out what was meant. `fen` is the
@@ -245,6 +309,12 @@ export const events = {
 };
 
 /* Types */
+export type AddedBook = {
+	book: Book,
+	/**  The same file was already in the library; `book` is that one. */
+	duplicate: boolean,
+};
+
 /**  What the saved key may spend. */
 export type AiKeyInfo = {
 	label: string | null,
@@ -253,6 +323,14 @@ export type AiKeyInfo = {
 	/**  Spending limit, if one is set. */
 	limit: number | null,
 	isFreeTier: boolean,
+};
+
+/**  Which OpenRouter keys this copy of the app has. */
+export type AiKeyStatus = {
+	/**  The user saved their own key (it is the one in use). */
+	own: boolean,
+	/**  A key is built into the app, so AI works without any setup. */
+	builtIn: boolean,
 };
 
 /**  A model from the catalogue, for the Settings pickers. */
@@ -271,10 +349,16 @@ export type AiModel = {
  */
 export type AiSettings = {
 	/**
-	 *  Use OpenRouter for the coach's words and for voice input. Off until a
-	 *  key is saved; the coach falls back to built-in explanations.
+	 *  Use OpenRouter for the coach's words and for voice input. Off until
+	 *  there is a key (built in, or saved by the user); the coach falls back
+	 *  to built-in explanations.
 	 */
 	enabled?: boolean,
+	/**
+	 *  The built-in key has switched AI on once already (see
+	 *  `AppState::apply_built_in_ai`), so the user's choice isn't overridden.
+	 */
+	builtInApplied?: boolean,
 	/**  Short narration of lines on the board (fast and cheap). */
 	narrateModel?: string,
 	/**  Answers to questions and longer explanations. */
@@ -284,6 +368,8 @@ export type AiSettings = {
 	/**  Text-to-speech for the cloud voice. */
 	ttsModel?: string,
 	ttsVoice?: string,
+	/**  Reads scanned book pages and picture diagrams (a model that sees). */
+	visionModel?: string,
 };
 
 export type AiUsageSummary = {
@@ -366,6 +452,8 @@ export type AskContext = {
 	game: string | null,
 	/**  The player the user is studying (Masters). */
 	player: string | null,
+	/**  The passage of a book the user is reading (Books). */
+	passage?: string | null,
 };
 
 export type BackendResult = {
@@ -376,6 +464,83 @@ export type BackendResult = {
 	/**  Best throughput seen, in network evaluations per second. */
 	nps: number | null,
 	error: string | null,
+};
+
+export type Block = { type: "heading"; level: number; text: string; page: number | null } | { type: "para"; sentences: Sentence[]; page: number | null } | 
+/**
+ *  A diagram. `fen` is its position when known; `node` when it is a
+ *  position of one of the chapter's games; `image` the original picture.
+ */
+{ type: "diagram"; fen: string | null; node: NodeRef | null; image: string | null; caption: string | null; page: number | null };
+
+/**  A book in the library. */
+export type Book = {
+	id: number,
+	title: string,
+	author: string | null,
+	format: BookFormat,
+	fileName: string,
+	pages: number | null,
+	addedAt: number | null,
+	openedAt: number | null,
+	chapters: number,
+	chaptersDone: number,
+	/**  The chapter last read, to continue from. */
+	lastChapter: number | null,
+	hasCover: boolean,
+	/**
+	 *  The user agreed that parts of this book may be sent to the AI
+	 *  service (to read scanned pages and picture diagrams).
+	 */
+	aiAllowed: boolean,
+};
+
+export type BookDetail = {
+	book: Book,
+	chapters: ChapterInfo[],
+};
+
+export type BookFormat = "pdf" | "epub" | "pgn";
+
+/**
+ *  One game (or fragment starting from a diagram) that a chapter's text
+ *  walks through.
+ */
+export type BookGame = {
+	title: string | null,
+	tree: GameTree,
+};
+
+/**
+ *  What the window read from a PDF when it was added: its title, how many
+ *  pages it has and its chapters (from the bookmarks).
+ */
+export type BookOutline = BookOutline_Serialize | BookOutline_Deserialize;
+
+/**
+ *  What the window read from a PDF when it was added: its title, how many
+ *  pages it has and its chapters (from the bookmarks).
+ */
+export type BookOutline_Deserialize = {
+	title: string | null,
+	author: string | null,
+	pages: number,
+	chapters: NewChapter_Deserialize[],
+	/**  The first page as a small picture (base64), for the cover. */
+	cover: string | null,
+};
+
+/**
+ *  What the window read from a PDF when it was added: its title, how many
+ *  pages it has and its chapters (from the bookmarks).
+ */
+export type BookOutline_Serialize = {
+	title: string | null,
+	author: string | null,
+	pages: number,
+	chapters: NewChapter_Serialize[],
+	/**  The first page as a small picture (base64), for the cover. */
+	cover: string | null,
 };
 
 /**  A card's scheduling state, as stored in the database (times in unix seconds). */
@@ -390,6 +555,47 @@ export type CardState = {
 	/**  0 new, 1 learning, 2 review, 3 relearning. */
 	state: number,
 	lastReview: number | null,
+};
+
+/**  A chapter ready for the reader. */
+export type ChapterContent = {
+	parserVersion: number,
+	blocks: Block[],
+	games: BookGame[],
+	stats: ParseStats,
+};
+
+export type ChapterInfo = {
+	id: number,
+	bookId: number,
+	idx: number,
+	title: string,
+	/**  Depth in the table of contents (0 = top level). */
+	level: number,
+	pageFrom: number | null,
+	pageTo: number | null,
+	state: ChapterState,
+	error: string | null,
+	stats: ParseStats | null,
+	/**  Where the reader stopped. */
+	position: ReadPosition,
+	done: boolean,
+};
+
+/**  Where a chapter is on its way from the file to the reader. */
+export type ChapterState = 
+/**  Its text hasn't been taken out of the file yet. */
+"waiting" | "ready" | 
+/**  It couldn't be read; `ChapterInfo::error` says why. */
+"failed";
+
+/**
+ *  A chapter for the reader: what it is and, once its text has been taken
+ *  out of the file, its content.
+ */
+export type ChapterView = {
+	info: ChapterInfo,
+	content: ChapterContent | null,
 };
 
 /**  One earlier turn of the conversation. */
@@ -487,7 +693,13 @@ export type CoachStep =
 /**  Show a position directly (jumping between moments, or restoring). */
 { type: "reset"; fen: string; lastMove: string | null } | 
 /**  Replace the arrows and circles. */
-{ type: "shapes"; shapes: CoachShape[] } | { type: "pause"; ms: number };
+{ type: "shapes"; shapes: CoachShape[] } | { type: "pause"; ms: number } | 
+/**
+ *  Read a sentence of a book aloud (not captioned or kept in the chat):
+ *  `cues` change the board while it is spoken, and `block`/`sentence`
+ *  say where in the chapter it is, so the reader can highlight it.
+ */
+{ type: "read"; id: string; text: string; block: number; sentence: number; cues: ReadCue[] };
 
 /**
  *  The coach's verdict on a move just played (coach mode in games,
@@ -512,6 +724,15 @@ export type ColorStats = {
 	/**  Points per game for the master, 0..100. */
 	score: number | null,
 };
+
+/**  How a cue changes the board. */
+export type CueKind = 
+/**  Play a move, animated. */
+"move" | 
+/**  Take a move back, animated. */
+"back" | 
+/**  Show another position directly. */
+"jump";
 
 export type DbGame = {
 	row: GameRow,
@@ -632,6 +853,28 @@ export type ExplorerResult = {
 	black: number,
 	moves: ExplorerMove[],
 	opening: OpeningName | null,
+};
+
+/**  An AI model's reading of a diagram: a draft for the user to check. */
+export type FigureReading = {
+	/**  The board as read (the board part of a FEN). */
+	board: string,
+	/**
+	 *  The reading holds together (a possible position, no two pieces on
+	 *  one square). It should still be checked against the picture.
+	 */
+	sound: boolean,
+};
+
+/**
+ *  A piece of a book's original file, base64-encoded, for the PDF reader
+ *  in the window (which has no other way to the file). `done` when this
+ *  was the last piece.
+ */
+export type FileChunk = {
+	data: string,
+	done: boolean,
+	size: number | null,
 };
 
 export type GameOutcome = {
@@ -906,6 +1149,42 @@ export type NetworkEntry = {
 
 export type NetworkKind = "leela" | "maia";
 
+/**
+ *  A chapter to store: its place in the book and, when already extracted,
+ *  its raw text.
+ */
+export type NewChapter = NewChapter_Serialize | NewChapter_Deserialize;
+
+/**
+ *  A chapter to store: its place in the book and, when already extracted,
+ *  its raw text.
+ */
+export type NewChapter_Deserialize = {
+	title: string,
+	level: number,
+	pageFrom: number | null,
+	pageTo: number | null,
+	raw: RawChapter_Deserialize | null,
+};
+
+/**
+ *  A chapter to store: its place in the book and, when already extracted,
+ *  its raw text.
+ */
+export type NewChapter_Serialize = {
+	title: string,
+	level: number,
+	pageFrom: number | null,
+	pageTo: number | null,
+	raw: RawChapter_Serialize | null,
+};
+
+/**  A move in one of a chapter's games. */
+export type NodeRef = {
+	game: number,
+	node: number,
+};
+
 export type OpeningName = {
 	eco: string,
 	name: string,
@@ -950,6 +1229,70 @@ export type OptionKind = { type: "check"; default: boolean } |
 export type OptionValue = {
 	name: string,
 	value: string,
+};
+
+/**  A picture cut from a PDF page for one of its figures. */
+export type PageImage = {
+	page: number,
+	/**  Which of the page's pictures (as in the page's `images`). */
+	index: number,
+	/**  PNG or JPEG, base64. */
+	data: string,
+};
+
+/**  How much of a chapter the app understood. */
+export type ParseStats = {
+	blocks: number,
+	sentences: number,
+	/**  Moves written in the text. */
+	moves: number,
+	/**  ...of which were placed on a board. */
+	placed: number,
+	diagrams: number,
+	/**  ...of which have a known position. */
+	diagramsKnown: number,
+};
+
+export type PdfExtract = {
+	fonts: PdfFont[],
+	pages: PdfPage[],
+};
+
+export type PdfFont = {
+	name: string,
+	bold?: boolean,
+	italic?: boolean,
+	/**  A font that draws chess diagrams: every character is a square. */
+	diagram?: boolean,
+};
+
+/**
+ *  A piece of text: where its baseline starts (points from the page's top
+ *  left), its width, its font size and its font (an index into the fonts).
+ */
+export type PdfItem = {
+	s: string,
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
+	f: number,
+};
+
+export type PdfPage = {
+	/**  Page number, from 1. */
+	n: number,
+	w: number | null,
+	h: number | null,
+	items: PdfItem[],
+	images?: PdfRect[],
+};
+
+export type PdfRect = {
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
 };
 
 export type PgnHeader = {
@@ -1131,6 +1474,75 @@ export type RatingPoint = {
 	rating: number | null,
 };
 
+export type RawBlock = RawBlock_Serialize | RawBlock_Deserialize;
+
+export type RawBlock_Deserialize = ({ type: "heading"; level: number; text: string; page: number | null }) & { board?: never; caption?: never; image?: never; runs?: never } | ({ type: "para"; runs: Run_Deserialize[]; page: number | null }) & { board?: never; caption?: never; image?: never; level?: never; text?: never } | 
+/**
+ *  A picture, usually a diagram. `image` is its file in the book's
+ *  folder; `board` is set when the diagram could be read exactly from
+ *  the text (it was printed with a chess font).
+ */
+({ type: "figure"; image: string | null; board: string | null; caption: string | null; page: number | null }) & { level?: never; runs?: never; text?: never };
+
+export type RawBlock_Serialize = ({ type: "heading"; level: number; text: string; page: number | null }) & { board?: never; caption?: never; image?: never; runs?: never } | ({ type: "para"; runs: Run_Serialize[]; page: number | null }) & { board?: never; caption?: never; image?: never; level?: never; text?: never } | 
+/**
+ *  A picture, usually a diagram. `image` is its file in the book's
+ *  folder; `board` is set when the diagram could be read exactly from
+ *  the text (it was printed with a chess font).
+ */
+({ type: "figure"; image: string | null; board: string | null; caption: string | null; page: number | null }) & { level?: never; runs?: never; text?: never };
+
+/**  A chapter as extracted from the file. */
+export type RawChapter = RawChapter_Serialize | RawChapter_Deserialize;
+
+/**  A chapter as extracted from the file. */
+export type RawChapter_Deserialize = 
+/**  One game of a PGN file, with its comments and variations. */
+({ type: "pgn"; pgn: string }) & { blocks?: never } | ({ type: "blocks"; blocks: RawBlock_Deserialize[] }) & { pgn?: never };
+
+/**  A chapter as extracted from the file. */
+export type RawChapter_Serialize = 
+/**  One game of a PGN file, with its comments and variations. */
+({ type: "pgn"; pgn: string }) & { blocks?: never } | ({ type: "blocks"; blocks: RawBlock_Serialize[] }) & { pgn?: never };
+
+/**  A stretch of a chapter to read, and where the next one starts. */
+export type ReadChunk = {
+	script: CoachScript,
+	/**  Where to go on reading; `None` at the end of the chapter. */
+	next: ReadPosition | null,
+	/**
+	 *  The book move the board is on when the stretch ends (pass it back
+	 *  when asking for the next stretch).
+	 */
+	board: NodeRef | null,
+};
+
+/**
+ *  A change to the board at one point of a line being read. Every cue
+ *  carries the whole position, so a cue that fires late (or all at once when
+ *  the line ends) still leaves the board right.
+ */
+export type ReadCue = {
+	/**
+	 *  Where in the line's text the cue belongs (UTF-16 code units, as
+	 *  JavaScript counts them).
+	 */
+	offset: number,
+	kind: CueKind,
+	fen: string,
+	lastMove: string | null,
+	/**  The move played, for its sound. */
+	san: string | null,
+	/**  The book's move the board is on after this cue, if it is one. */
+	node: NodeRef | null,
+};
+
+/**  A place in a chapter: a block and a sentence in it. */
+export type ReadPosition = {
+	block: number,
+	sentence: number,
+};
+
 export type RepMove = {
 	id: number,
 	parentFen: string,
@@ -1175,6 +1587,33 @@ export type ReviewResult = {
 	keyMoments: number[],
 };
 
+/**  A run of text in one style. */
+export type Run = Run_Serialize | Run_Deserialize;
+
+/**  A run of text in one style. */
+export type Run_Deserialize = {
+	text: string,
+	bold?: boolean,
+	italic?: boolean,
+	/**
+	 *  Which of the book's fonts this is in (figurine fonts print pieces as
+	 *  odd characters; the mapping is worked out per font).
+	 */
+	font?: number,
+};
+
+/**  A run of text in one style. */
+export type Run_Serialize = {
+	text: string,
+	bold?: boolean,
+	italic?: boolean,
+	/**
+	 *  Which of the book's fonts this is in (figurine fonts print pieces as
+	 *  odd characters; the mapping is worked out per font).
+	 */
+	font: number,
+};
+
 /**  What a spoken line is about; the narrator uses it to write the text. */
 export type SayRole = "intro" | "played" | "refutation" | "consequence" | "better" | "betterLine" | "summary" | "idea" | "moment";
 
@@ -1186,6 +1625,10 @@ export type Score =
 { kind: "cp"; value: number } | 
 /**  Moves to mate; negative when the side to move is getting mated. */
 { kind: "mate"; value: number };
+
+export type Sentence = {
+	spans: Span[],
+};
 
 /**
  *  User preferences, stored as `settings.json` in the app data folder.
@@ -1247,6 +1690,17 @@ export type SideSummary = {
 };
 
 export type SortColumn = "date" | "white" | "black" | "whiteElo" | "blackElo" | "result" | "eco" | "moves";
+
+export type Span = { type: "text"; text: string } | 
+/**  A move of a game: clicking it shows the position after it. */
+{ type: "move"; text: string; node: NodeRef; main: boolean } | 
+/**
+ *  A move that is talked about but not played ("...b5 is coming"): drawn
+ *  as an arrow on the position `fen`.
+ */
+{ type: "mention"; text: string; fen: string; uci: string } | 
+/**  Written like a move, but it fits no position the text has reached. */
+{ type: "unplaced"; text: string };
 
 /**  Measured by the coach's engine over a sample of games. */
 export type StyleMetrics = {
