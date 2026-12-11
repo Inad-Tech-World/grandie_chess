@@ -38,12 +38,19 @@ jobs:
             echo "::error::The three version numbers differ. Set them all to the same version."
             exit 1
           fi
-          if [ -z "$LICHESS_TOKEN" ]; then
-            echo "::warning::No LICHESS_TOKEN secret: this release has no built-in Lichess token, so users must add their own for the opening explorer (docs/RELEASING.md)."
-          fi
-          if [ -z "$OPENROUTER_API_KEY" ]; then
-            echo "::warning::No OPENROUTER_API_KEY secret: this release has no built-in AI key, so the AI coach and book reading need the user's own OpenRouter key (docs/RELEASING.md)."
-          fi
+          # Releases always come with the built-in Lichess token and AI key, so
+          # users never have to bring their own: without them, stop here
+          # rather than publish an app that asks for keys.
+          case "$LICHESS_TOKEN" in
+            lip_*) ;;
+            "") echo "::error::No LICHESS_TOKEN secret. Add it under Settings → Secrets and variables → Actions (docs/RELEASING.md), then run this release again."; exit 1 ;;
+            *) echo "::error::The LICHESS_TOKEN secret doesn't look like a Lichess token (lip_…)."; exit 1 ;;
+          esac
+          case "$OPENROUTER_API_KEY" in
+            sk-or-*) ;;
+            "") echo "::error::No OPENROUTER_API_KEY secret. Add it under Settings → Secrets and variables → Actions (docs/RELEASING.md), then run this release again."; exit 1 ;;
+            *) echo "::error::The OPENROUTER_API_KEY secret doesn't look like an OpenRouter key (sk-or-…)."; exit 1 ;;
+          esac
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$npm_v" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match the app version $npm_v. Bump the version (docs/RELEASING.md), commit, and tag v$npm_v."
             exit 1
