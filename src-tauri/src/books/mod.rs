@@ -28,7 +28,7 @@ pub mod tokens;
 
 /// Bump when the way moves are found or placed changes: stored chapters are
 /// then prepared again from their raw text the next time they are opened.
-pub const PARSER_VERSION: u32 = 2;
+pub const PARSER_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]

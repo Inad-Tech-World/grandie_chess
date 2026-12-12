@@ -42,6 +42,19 @@ describe("speakable", () => {
     expect(speakable("See the diagram (D) now")).toBe("See the diagram now");
   });
 
+  it("reads the signs books stick to their moves", () => {
+    expect(speakable("16...Bg6 17.h4+–")).toBe("16, bishop to g6, 17, h4, White is winning");
+    expect(speakable("9.Bb5++– winning the queen")).toBe("9, bishop to b5, check, White is winning winning the queen");
+    expect(speakable("8.cxd5 Bf5–+ with an attack")).toBe("8, c takes d5, bishop to f5, Black is winning with an attack");
+    expect(speakable("11.Be3± with a clear advantage.")).toBe("11, bishop to e3, White is better with a clear advantage.");
+    expect(speakable("7.Kd2 exd4µ")).toBe("7, king to d2, e takes d4, Black is better");
+    expect(speakable("2 Ke6 Ka6!=")).toBe("2 king to e6, king to A6, equal");
+    expect(speakable("13.Ng5!N A strong novelty.")).toBe("13, knight to g5 A strong novelty.");
+    expect(speakable("17.Rhg1!‚ and 15...Qe7„ with counterplay")).toBe("17, rook from h to g1 and 15, queen to e7 with counterplay");
+    expect(speakable("8 Kb5○ Kc7")).toBe("8 king to b5, king to c7");
+    expect(speakable("White prepares h4−h5.")).toBe("White prepares h4 to h5.");
+  });
+
   it("removes Markdown from AI answers", () => {
     expect(speakable("**Nf3** is _best_.\n- It develops.\n# Plan")).toBe("Knight to f3 is best.\nIt develops.\nPlan");
     expect(speakable("Play `Bb5` now")).toBe("Play bishop to b5 now");

@@ -235,15 +235,23 @@ const MOVE = new RegExp(
     "(?:(\\d{1,3})\\s*(\\.{3}|\\.)\\s*|\\.{3}\\s*)?" +
     "(?:" +
     "(O-O-O|O-O)" +
-    "|([KQRBN]?[a-h][1-8][-x:][a-h][1-8])" +
+    "|([KQRBN]?[a-h][1-8][-–−x:][a-h][1-8])" +
     "|([KQRBN][a-h]?[1-8]?[x:]?[a-h][1-8])" +
     "|([a-h][x:][a-h][1-8])" +
     "|([a-h][1-8])" +
     ")" +
     "(?:=?([QRBN])(?![a-z]))?" +
     "(\\s*e\\.p\\.)?" +
-    "(\\+\\+|\\+|#)?" +
+    // A check, unless the "+" starts an evaluation ("17.h4+–").
+    "(\\+\\+(?![-–−/=])|\\+(?![-–−/=])|#)?" +
     "([!?]{1,2})?" +
+    // N for a novelty ("13.Ng5!N"), not spoken.
+    "(?:N(?![A-Za-z0-9]))?" +
+    // An evaluation stuck to the move ("11.Be3±", "exd4µ": ChessBase fonts
+    // print ∓ as µ, ⩲ and ⩱ as ² and ³).
+    "(±|∓|µ|μ|⩲|⩱|²|³|∞|=(?![A-Za-z])|\\+\\s?[-–−]|[-–−]\\s?\\+|\\+\\/[-–−=]|[-–−=]\\/\\+)?" +
+    // Zugzwang, initiative, attack, counterplay, compensation: not spoken.
+    "[○⊙‚„↑→⇆⇄©]?" +
     "(?![A-Za-z0-9])",
   "g",
 );
@@ -253,8 +261,21 @@ const MOVE = new RegExp(
 const file = (f: string) => (f === "a" ? "A" : f);
 const square = (sq: string) => file(sq[0]) + sq[1];
 
+/** An evaluation sign in words. */
+function evaluation(w: Words, sign: string): string {
+  const s = sign.replace(/\s/g, "").replace(/[–−]/g, "-");
+  if (s === "+-") return w.whiteWinning;
+  if (s === "-+") return w.blackWinning;
+  if (s === "±" || s === "+/-") return w.whiteBetter;
+  if (s === "∓" || s === "µ" || s === "μ" || s === "-/+") return w.blackBetter;
+  if (s === "⩲" || s === "²" || s === "+/=") return w.whiteSlightly;
+  if (s === "⩱" || s === "³" || s === "=/+") return w.blackSlightly;
+  if (s === "∞") return w.unclear;
+  return w.equal;
+}
+
 function moveWords(w: Words, m: RegExpExecArray): string {
-  const [, , , castle, long, piece, pawnCapture, pawn, promo, ep, checks] = m;
+  const [, , , castle, long, piece, pawnCapture, pawn, promo, ep, checks, , judged] = m;
   let words: string;
   let target: string;
   if (castle) {
@@ -264,7 +285,7 @@ function moveWords(w: Words, m: RegExpExecArray): string {
     const name = w.pieces[long[0] as keyof Words["pieces"]];
     const body = name ? long.slice(1) : long;
     target = name ? "" : body.slice(3);
-    words = `${name ? `${name} ` : ""}${square(body.slice(0, 2))} ${body[2] === "-" ? w.to : w.takes} ${square(body.slice(3))}`;
+    words = `${name ? `${name} ` : ""}${square(body.slice(0, 2))} ${/[x:]/.test(body[2]) ? w.takes : w.to} ${square(body.slice(3))}`;
   } else if (piece) {
     const name = w.pieces[piece[0] as keyof Words["pieces"]];
     const rest = piece.slice(1);
@@ -283,6 +304,7 @@ function moveWords(w: Words, m: RegExpExecArray): string {
   // move is a mark such as N for "novelty", which isn't spoken.
   if (promo && (target[1] === "8" || target[1] === "1")) words += `, ${w.promotes} ${w.pieces[promo as keyof Words["pieces"]]}`;
   if (checks) words += `, ${checks === "+" ? w.check : w.mate}`;
+  if (judged) words += `, ${evaluation(w, judged)}`;
   return words;
 }
 

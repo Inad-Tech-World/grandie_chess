@@ -36,7 +36,7 @@ const RESULTS: &[&str] = &["1-0", "0-1", "1/2-1/2", "½-½", "1–0", "0–1", "
 /// Marks that can stand between two moves of a line without breaking it:
 /// "!", "+-", "±", "=".
 pub fn is_transparent(text: &str) -> bool {
-    text.chars().all(|c| c.is_whitespace() || "!?+-–−=±∓⩲⩱∞/,".contains(c))
+    text.chars().all(|c| c.is_whitespace() || "!?+-–−=±∓⩲⩱∞µμ©○⊙‚„↑→⇆⇄/,".contains(c))
 }
 
 fn is_word_end(c: char) -> bool {
@@ -95,10 +95,17 @@ fn is_move_at(text: &str, at: usize, map: &PieceMap) -> bool {
 }
 
 pub fn tokenize(text: &str, map: &PieceMap) -> Vec<Tok> {
+    tokenize_from(text, map, false)
+}
+
+/// Tokens of a text that may go on with a line of moves from the text
+/// before it (`in_line`), so that a square at its start is a move: "f6
+/// 6.d4" after a paragraph that stopped at "5.O-O".
+pub fn tokenize_from(text: &str, map: &PieceMap, in_line: bool) -> Vec<Tok> {
     let mut toks: Vec<Tok> = Vec::new();
     // The last token that isn't spaces or marks: a bare square counts as a
     // move only right after a number or another move.
-    let mut after_move = false;
+    let mut after_move = in_line;
     let mut i = 0;
     let push = |toks: &mut Vec<Tok>, kind: TokKind, start: usize, end: usize| {
         if end > start {
@@ -316,6 +323,10 @@ mod tests {
         assert_eq!(shape("(12...Nf6 13.e5; 12...d5 13.exd5) and 1-0"), "( #12b <Nf6> #13 <e5> ; #12b <d5> #13 <exd5> ) {1-0}");
         assert_eq!(shape("After 14.Bxh7+! Kxh7 15.Ng5+ Black is lost."), "#14 <Bxh7+!> <Kxh7> #15 <Ng5+>");
         assert_eq!(shape("Not 9...Qh5? 10.g4."), "#9b <Qh5?> #10 <g4>");
+        // Evaluation signs stuck to the moves.
+        assert_eq!(shape("[9...Nc7 10.h5±] 10.Bg5"), "[ #9b <Nc7> #10 <h5±> ] #10 <Bg5>");
+        assert_eq!(shape("16...Bg6 17.h4+– and 7.Kd2 exd4µ"), "#16b <Bg6> #17 <h4+–> #7 <Kd2> <exd4µ>");
+        assert_eq!(shape("Position after: 14.Qd2±"), "#14 <Qd2±>");
     }
 
     #[test]

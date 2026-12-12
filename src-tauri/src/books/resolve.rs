@@ -23,7 +23,7 @@ use shakmaty::{Chess, Color, Move, Position};
 
 use super::notation::{find_move, MovePattern, PieceMap};
 use super::text::sentences;
-use super::tokens::{is_transparent, tokenize, Tok, TokKind};
+use super::tokens::{is_transparent, tokenize, tokenize_from, Tok, TokKind};
 use super::{Block, BookGame, ChapterContent, NodeRef, RawBlock, Run, Span};
 use crate::game::position::{fen_of, parse_fen, san_of, uci_of, START_FEN};
 use crate::game::tree::GameTree;
@@ -36,6 +36,10 @@ const DIAGRAM_REACH: usize = 3;
 /// number.
 const RECENT_LINES: usize = 6;
 
+/// A bracket may go on over this many paragraphs (a side line broken by a
+/// page or a diagram) before it is taken to have been left open by mistake.
+const BRACKET_PARAGRAPHS: usize = 3;
+
 struct Game {
     tree: GameTree,
     /// The position after each node, by node id.
@@ -46,6 +50,9 @@ struct Game {
     /// The end of the game's own line so far.
     main_head: u32,
     from_start: bool,
+    /// Its moves have their real numbers: it didn't start from a diagram
+    /// with a line that had none.
+    numbered: bool,
     title: Option<String>,
 }
 
@@ -53,7 +60,7 @@ impl Game {
     fn new(fen: &str, base_ply: u32, title: Option<String>) -> Option<Game> {
         let pos = parse_fen(fen).ok()?;
         let tree = GameTree::new(Some(&fen_of(&pos))).ok()?;
-        Some(Game { tree, positions: vec![pos], base_ply, main_head: 0, from_start: fen == START_FEN, title })
+        Some(Game { tree, positions: vec![pos], base_ply, main_head: 0, from_start: fen == START_FEN, numbered: true, title })
     }
 
     fn ply(&self, node: u32) -> u32 {
@@ -200,6 +207,13 @@ struct MoveRun {
     /// It reads as the game itself rather than a remark: bold, or standing
     /// at the start of a paragraph outside brackets.
     main_class: bool,
+    /// The start is where the last paragraph's line stopped: the paragraph
+    /// opens with a move without a number ("Bd7 18.0-0 Qd4+" after a page
+    /// break in "…17.h3").
+    carried_over: bool,
+    /// In a caption naming the position a diagram shows: a move that was
+    /// played, never a threat.
+    in_caption: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -235,6 +249,8 @@ struct Resolver<'a> {
     cursor: u32,
     /// The cursor when each open bracket began.
     scopes: Vec<u32>,
+    /// Paragraphs that ended with a bracket still open.
+    open_paragraphs: usize,
     /// Where the last few numbered lines of the current game ended, the
     /// latest first. An author who leaves a line for a remark ("by neglecting
     /// 4...d6 he allows...") takes it up again by its move number.
@@ -249,13 +265,52 @@ struct Resolver<'a> {
     reference: Option<PendingDiagram>,
     /// The reference diagram already has a game tied to it.
     reference_used: bool,
+    /// The half-moves played before the reference diagram's position, once
+    /// a line from it (or the game) says so. Lines are started from it again
+    /// only at that move: "2 Kf6 Kb6" in a remark is not a line from a
+    /// diagram whose solution began "1 Kf5".
+    reference_ply: Option<u32>,
     /// Diagrams by the label printed at them ("ex3-10").
     labelled: HashMap<String, PendingDiagram>,
     /// A label just read, waiting for its diagram: (label, blocks ago).
     label_waiting: Option<(String, usize)>,
     /// A diagram just shown, waiting for its label: (diagram, blocks ago).
     diagram_waiting: Option<(PendingDiagram, usize)>,
+    /// A picture whose position isn't known, waiting for a caption that
+    /// names it ("Position after: 8.g4!"): (its block, blocks ago).
+    picture_waiting: Option<(usize, usize)>,
+    /// The last paragraph ended with a line of moves on the board.
+    line_open: bool,
     out: Vec<Block>,
+}
+
+/// A caption naming the move a diagram shows: "Position after: 8.g4!",
+/// "After 13...Qc7", "Stellung nach 12.e5".
+fn position_caption(text: &str) -> bool {
+    let lower = text.trim().to_lowercase();
+    if lower.chars().count() > 48 {
+        return false;
+    }
+    [
+        "position after",
+        "the position after",
+        "diagram after",
+        "after",
+        "stellung nach",
+        "nach",
+        "position après",
+        "après",
+        "posición tras",
+        "posición después de",
+        "tras",
+        "positie na",
+        "posizione dopo",
+        "dopo",
+    ]
+    .iter()
+    .any(|prefix| {
+        lower.strip_prefix(prefix).is_some_and(|rest| rest.starts_with([' ', ':']) && rest.contains(|c: char| c.is_ascii_digit()))
+    })
 }
 
 /// A line that only names a diagram or an exercise ("Ex. 3-10", "Diagram
@@ -337,6 +392,9 @@ impl Resolver<'_> {
                 self.set_diagram(block, fen, NodeRef { game: index as u32, node: 0 });
             }
             self.reference_used = true;
+            if game.numbered {
+                self.reference_ply.get_or_insert(game.base_ply);
+            }
             self.pending = None;
         }
         self.games.push(game);
@@ -408,7 +466,7 @@ impl Resolver<'_> {
         // a threat (an arrow on the board), not a move of some other line —
         // unless the game itself goes on with it, or the reply in between is
         // already there.
-        if let ([pattern], false, Some(game)) = (patterns, run.main_class, self.game()) {
+        if let ([pattern], false, false, Some(game)) = (patterns, run.main_class, run.in_caption, self.game()) {
             let cursor = self.cursor;
             let goes_on = anchors.iter().any(|(anchor, node)| {
                 (*anchor == Anchor::MainNext || game.parent(*node) == Some(cursor)) && !game.legal_prefix(*node, patterns).is_empty()
@@ -457,7 +515,8 @@ impl Resolver<'_> {
         }
         // From the diagram: one waiting for its moves, or the last one shown
         // ("in the position of the diagram, with Black to move, ...").
-        if let Some(game) = self.diagram_game(start % 2 == 1, start) {
+        let at_its_move = self.pending.is_some() || self.reference_ply.is_none_or(|ply| start.abs_diff(ply) <= 1);
+        if let Some(game) = self.diagram_game(start % 2 == 1, start).filter(|_| at_its_move) {
             let moves = game.legal_prefix(0, patterns);
             let fit = if self.pending.is_some() { self.fit(Anchor::Diagram, run.main_class) } else { 0 };
             consider(score(&moves, fit, anchors.len() + 1), Anchor::Diagram, 0, moves, Some(game));
@@ -482,7 +541,12 @@ impl Resolver<'_> {
         // continues it — also from a move that was first met in passing. A
         // new game's first run is its line whatever it looks like.
         let continues_game = anchor == Anchor::MainNext || (anchor != Anchor::MainAncestor && game.descends_from(from, game.main_head));
-        if matches!(anchor, Anchor::NewGame | Anchor::Diagram) || (run.main_class && continues_game) {
+        // Where bold marks the game's own moves, a bold run is the game's line
+        // wherever it goes: "a) 3...c6, 3...e5, 3...Nh5" in bold names the
+        // lines to come, and the bold "3...Nh5" further on takes the game
+        // there. (A bold run that only repeats the line so far leaves it.)
+        let bold_line = self.bold_is_main && !game.descends_from(game.main_head, last);
+        if matches!(anchor, Anchor::NewGame | Anchor::Diagram) || (run.main_class && (continues_game || bold_line)) {
             game.make_main(last);
         }
     }
@@ -553,7 +617,8 @@ impl Resolver<'_> {
             (false, None) => vec![false, true],
         };
         for black in sides {
-            let Some(game) = self.diagram_game(black, u32::from(black)) else { continue };
+            let Some(mut game) = self.diagram_game(black, u32::from(black)) else { continue };
+            game.numbered = false;
             let moves = game.legal_prefix(0, patterns);
             if moves.len() == patterns.len() {
                 let g = self.start_game(game, Some(block));
@@ -575,7 +640,9 @@ impl Resolver<'_> {
                 _ => None,
             })
             .collect();
-        match run.start {
+        // A single move carried over is still just a move talked about.
+        let start = run.start.filter(|_| !run.carried_over || run.moves.len() > 1);
+        match start {
             Some(start) => self.numbered(&run, &patterns, start, placed),
             None => self.unnumbered(&run, &patterns, placed),
         }
@@ -586,7 +653,29 @@ impl Resolver<'_> {
 
     fn paragraph(&mut self, runs: &[Run], page: Option<u32>) {
         let text: String = runs.iter().map(|r| r.text.as_str()).collect();
-        let toks = tokenize(&text, self.map);
+        let in_caption = position_caption(&text);
+        // Where a line left open by the last paragraph goes on from.
+        let open_at = (self.line_open && self.scopes.is_empty()).then(|| self.game().map(|g| g.ply(self.cursor))).flatten();
+        let mut toks = tokenize(&text, self.map);
+        if let Some(open) = open_at {
+            // A pawn's move opening the paragraph ("f6 6.d4") goes on with
+            // the line when more of it follows; on its own a square is prose.
+            let again = tokenize_from(&text, self.map, true);
+            let words: Vec<&TokKind> = again
+                .iter()
+                .filter(|t| !(matches!(t.kind, TokKind::Text) && is_transparent(&text[t.start..t.end])))
+                .map(|t| &t.kind)
+                .take(2)
+                .collect();
+            let goes_on = match words.as_slice() {
+                [TokKind::Move { .. }, TokKind::Move { .. }] => true,
+                [TokKind::Move { .. }, TokKind::Number { number, black }] => (number - 1) * 2 + u32::from(*black) == open + 1,
+                _ => false,
+            };
+            if goes_on {
+                toks = again;
+            }
+        }
         let bold_at = |offset: usize| {
             let mut end = 0;
             runs.iter()
@@ -617,11 +706,16 @@ impl Resolver<'_> {
                     number = Some(ply);
                 }
                 TokKind::Move { black, .. } => {
+                    let carried_over =
+                        number.is_none() && !prose_before && i == toks.iter().position(|t| !matches!(t.kind, TokKind::Text)).unwrap_or(i);
+                    let carried_over = carried_over && open_at.is_some();
                     let run = current.get_or_insert_with(|| MoveRun {
                         moves: Vec::new(),
-                        start: number,
+                        start: if carried_over { open_at } else { number },
                         black: *black,
                         main_class: if self.bold_is_main { bold_at(tok.start) } else { !prose_before && self.scopes.is_empty() },
+                        carried_over,
+                        in_caption,
                     });
                     run.moves.push(RunMove { tok: i });
                     number = None;
@@ -657,10 +751,25 @@ impl Resolver<'_> {
         if let Some(run) = current.take() {
             self.run(run, &toks, &mut placed);
         }
-        // Brackets don't stay open across paragraphs.
-        if let Some(cursor) = self.scopes.first().copied() {
-            self.cursor = cursor;
-            self.scopes.clear();
+        // The paragraph stops in the middle of a line when its last words are
+        // moves that were played.
+        self.line_open = toks
+            .iter()
+            .enumerate()
+            .rev()
+            .find(|(_, t)| !(matches!(t.kind, TokKind::Text) && is_transparent(&text[t.start..t.end])))
+            .is_some_and(|(i, t)| matches!(t.kind, TokKind::Move { .. }) && matches!(placed[i], Some(Placement::Move(_))));
+        // A bracket goes on into the next paragraphs for a while (a side
+        // line broken by a page or a diagram), then is taken as closed.
+        if self.scopes.is_empty() {
+            self.open_paragraphs = 0;
+        } else {
+            self.open_paragraphs += 1;
+            if self.open_paragraphs > BRACKET_PARAGRAPHS {
+                self.cursor = self.scopes[0];
+                self.scopes.clear();
+                self.open_paragraphs = 0;
+            }
         }
 
         // Put the paragraph back together, with its moves marked. A number
@@ -697,7 +806,9 @@ impl Resolver<'_> {
                     flush(&mut spans, &mut text_from, start);
                     let written = text[start..tok.end].to_string();
                     spans.push(match placement {
-                        Placement::Move(node) => Span::Move { text: written, node: *node, main: false },
+                        // Where bold marks the game's moves, the text shows them as
+                        // the book does.
+                        Placement::Move(node) => Span::Move { text: written, node: *node, main: self.bold_is_main && bold_at(tok.start) },
                         Placement::Mention { fen, uci } => Span::Mention { text: written, fen: fen.clone(), uci: uci.clone() },
                         Placement::Unplaced => Span::Unplaced { text: written },
                     });
@@ -751,8 +862,58 @@ impl Resolver<'_> {
             }
             self.reference = Some(shown);
             self.reference_used = node.is_some();
+            self.reference_ply = node.map(|n| &self.games[n.game as usize]).filter(|g| g.numbered).zip(node).map(|(g, n)| g.ply(n.node));
         }
+        // Its own caption may name the move it shows.
+        if let Some(named) = caption.as_deref().filter(|c| fen.is_none() && position_caption(c)).and_then(|c| self.named_node(c)) {
+            fen = Some(self.games[named.game as usize].tree.nodes[named.node as usize].fen.clone());
+            node = Some(named);
+        }
+        self.picture_waiting = fen.is_none().then_some((self.out.len(), 0));
         self.out.push(Block::Diagram { fen, node, image: image.clone(), caption: caption.clone(), page });
+    }
+
+    /// The position a caption names by its last numbered move ("Position
+    /// after: 13...exf3"), on the way to where the text is or to the end of
+    /// the game's line.
+    fn named_node(&self, caption: &str) -> Option<NodeRef> {
+        let g = self.current?;
+        let game = &self.games[g];
+        let mut next_ply = None;
+        let mut named = None;
+        for tok in tokenize(caption, self.map) {
+            match tok.kind {
+                TokKind::Number { number, black } => next_ply = Some((number - 1) * 2 + u32::from(black)),
+                TokKind::Move { pattern, .. } => {
+                    named = next_ply.map(|ply| (ply, pattern));
+                    next_ply = next_ply.map(|ply| ply + 1);
+                }
+                _ => {}
+            }
+        }
+        let (ply, pattern) = named?;
+        [self.cursor, game.main_head].into_iter().find_map(|from| {
+            let node = game.ancestor_at(from, ply + 1)?;
+            let before = &game.positions[game.parent(node)? as usize];
+            let m = find_move(before, &pattern)?;
+            (game.tree.nodes[node as usize].uci.as_deref() == Some(uci_of(m).as_str())).then_some(NodeRef { game: g as u32, node })
+        })
+    }
+
+    /// A caption that names a move ("Position after: 8.g4!") under a picture
+    /// whose position isn't known: the picture shows the position after it.
+    fn caption_names_position(&mut self) {
+        let Some((block, _)) = self.picture_waiting.take() else { return };
+        let Some(Block::Para { sentences, .. }) = self.out.last() else { return };
+        let last_move = sentences.iter().flat_map(|s| &s.spans).rev().find_map(|span| match span {
+            Span::Move { node, .. } => Some(Some(*node)),
+            Span::Mention { .. } | Span::Unplaced { .. } => Some(None),
+            Span::Text { .. } => None,
+        });
+        if let Some(Some(node)) = last_move {
+            let fen = self.games[node.game as usize].tree.nodes[node.node as usize].fen.clone();
+            self.set_diagram(block, fen, node);
+        }
     }
 
     fn block(&mut self, block: &RawBlock) {
@@ -775,12 +936,20 @@ impl Resolver<'_> {
                 self.diagram_waiting = None;
             }
         }
+        if let Some((_, age)) = &mut self.picture_waiting {
+            *age += 1;
+            if *age > 2 {
+                self.picture_waiting = None;
+            }
+        }
         match block {
             RawBlock::Heading { level, text, page } => {
+                self.line_open = false;
                 self.boundary = true;
                 self.heading = Some(text.clone());
                 self.scopes.clear();
                 self.reference = None;
+                self.reference_ply = None;
                 self.out.push(Block::Heading { level: *level, text: text.clone(), page: *page });
             }
             RawBlock::Para { runs, page } => {
@@ -791,6 +960,7 @@ impl Resolver<'_> {
                         self.pending = Some(PendingDiagram { age: 0, ..diagram.clone() });
                         self.reference = Some(diagram);
                         self.reference_used = true;
+                        self.reference_ply = None;
                         self.boundary = true;
                         self.scopes.clear();
                     } else if let Some((diagram, _)) = self.diagram_waiting.take() {
@@ -799,9 +969,15 @@ impl Resolver<'_> {
                         self.label_waiting = Some((label, 0));
                     }
                 }
-                self.paragraph(runs, *page)
+                self.paragraph(runs, *page);
+                if position_caption(&text) {
+                    self.caption_names_position();
+                }
             }
-            RawBlock::Figure { image, board, caption, page } => self.figure(image, board, caption, *page),
+            RawBlock::Figure { image, board, caption, page } => {
+                self.line_open = false;
+                self.figure(image, board, caption, *page)
+            }
         }
     }
 }
@@ -863,23 +1039,27 @@ pub fn content(blocks: &[RawBlock]) -> ChapterContent {
         current: None,
         cursor: 0,
         scopes: Vec::new(),
+        open_paragraphs: 0,
         tips: Vec::new(),
         boundary: true,
         heading: None,
         pending: None,
         reference: None,
         reference_used: false,
+        reference_ply: None,
         labelled: HashMap::new(),
         label_waiting: None,
         diagram_waiting: None,
+        picture_waiting: None,
+        line_open: false,
         out: Vec::new(),
     };
     for block in blocks {
         resolver.block(block);
     }
-    let Resolver { mut games, mut out, .. } = resolver;
+    let Resolver { mut games, mut out, bold_is_main, .. } = resolver;
     // The game's own line is each node's first continuation, and its moves
-    // are marked in the text.
+    // are marked in the text (where the book didn't mark them in bold).
     for game in &mut games {
         game.make_main(game.main_head);
     }
@@ -888,7 +1068,9 @@ pub fn content(blocks: &[RawBlock]) -> ChapterContent {
         if let Block::Para { sentences, .. } = block {
             for span in sentences.iter_mut().flat_map(|s| &mut s.spans) {
                 if let Span::Move { node, main, .. } = span {
-                    *main = on_main(node);
+                    if !bold_is_main {
+                        *main = on_main(node);
+                    }
                 }
             }
         }
@@ -1252,5 +1434,139 @@ mod tests {
             })
             .collect();
         assert_eq!(text, markup.replace("**", ""));
+    }
+
+    /// The diagram blocks' positions (boards only), in order.
+    fn diagram_boards(content: &ChapterContent) -> Vec<Option<&str>> {
+        content
+            .blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Diagram { fen, .. } => Some(fen.as_deref().map(|f| f.split(' ').next().unwrap_or(""))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_bold_move_takes_the_game_to_its_line() {
+        // The section names its lines in bold, then follows the last of them
+        // in bold after the other two are dealt with in plain text.
+        let c = content(&chapter(
+            "# Early sidelines\n\n\
+             **1.d4 Nf6 2.c4 g6 3.f3**\n\n\
+             **a) 3...c6, 3...e5, 3...Nh5**\n\n\
+             **1.d4 Nf6 2.c4 g6 3.f3**\n\n\
+             **3...Nh5**\n\n\
+             A) 3...c6 4.e4 d5 5.e5 Nfd7 is too slow.\n\n\
+             B) 3...e5 4.dxe5 Nh5 5.Nh3 is good for White.\n\n\
+             **4.e4**\n\n\
+             The knight on h5 is misplaced.\n\n\
+             **4...e5 5.Be3 d6 6.Ne2 Bg7 7.Nbc3 0-0 8.g4! Nf4 9.Nxf4 exf4**",
+        ));
+        assert_eq!(
+            games(&c),
+            vec!["1. d4 Nf6 2. c4 g6 3. f3 Nh5 (3... e5 4. dxe5 Nh5 5. Nh3) (3... c6 4. e4 d5 5. e5 Nfd7) 4. e4 e5 5. Be3 d6 6. Ne2 Bg7 \
+                  7. Nbc3 O-O 8. g4 Nf4 9. Nxf4 exf4 *"
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")]
+        );
+        assert!(unplaced(&c).is_empty());
+        // The text shows the bold moves as the game's, as the book does.
+        assert!(main_moves(&c).starts_with("1.d4 Nf6 2.c4 g6 3.f3 3...c6 3...e5 3...Nh5 1.d4"), "{}", main_moves(&c));
+        assert!(main_moves(&c).ends_with("3...Nh5 4.e4 4...e5 5.Be3 d6 6.Ne2 Bg7 7.Nbc3 0-0 8.g4! Nf4 9.Nxf4 exf4"), "{}", main_moves(&c));
+    }
+
+    #[test]
+    fn a_caption_names_the_position_of_its_picture() {
+        let c = content(&chapter(
+            "**1.e4 e5 2.Nf3 Nc6 3.Bb5 a6**\n\n\
+             [D]\n\n\
+             Position after: 3...a6\n\n\
+             The bishop retreats, as 4.Bxc6 dxc6 gives Black the bishop pair.\n\n\
+             **4.Ba4 Nf6**\n\n\
+             [D | Position after 4...Nf6]\n\n\
+             **5.0-0**\n\n\
+             [D]\n\n\
+             A diagram without a caption.",
+        ));
+        assert_eq!(
+            diagram_boards(&c),
+            vec![
+                Some("r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R"),
+                Some("r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R"),
+                None
+            ]
+        );
+    }
+
+    #[test]
+    fn a_caption_move_is_played_not_threatened() {
+        // A bracket left open at a page break puts the text back where the
+        // bracket began; the caption's move is still the line's.
+        let c = content(&chapter(
+            "**1.e4 e5 2.Nf3 Nc6 3.Bc4**\n\n\
+             3...Bc5 [Black can also try 3...Nf6 4.Ng5 d5\n\n\
+             [D]\n\n\
+             Position after: 4...d5\n\n\
+             5.exd5 Na5 with play for the pawn.] **4.c3 Nf6**",
+        ));
+        assert_eq!(diagram_boards(&c), vec![Some("r1bqkb1r/ppp2ppp/2n2n2/3pp1N1/2B1P3/8/PPPP1PPP/RNBQK2R")]);
+        assert!(mentions(&c).is_empty(), "{:?}", mentions(&c));
+    }
+
+    #[test]
+    fn a_line_goes_on_after_a_paragraph_break() {
+        // "…5.O-O" ends one paragraph and "f6 6.d4" opens the next (a page
+        // break in the middle of the line).
+        let c = content(&chapter(
+            "**1.e4 e5 2.Nf3 Nc6 3.Bb5 a6**\n\n\
+             The Exchange Variation: 4.Bxc6 dxc6 5.O-O\n\n\
+             f6 6.d4 Bg4 is solid.\n\n\
+             **4.Ba4**\n\n\
+             The main move. Here 4...b5 5.Bb3\n\n\
+             Na5 6.d4 is also played.",
+        ));
+        assert_eq!(games(&c), vec!["1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 (4. Bxc6 dxc6 5. O-O f6 6. d4 Bg4) 4... b5 5. Bb3 Na5 6. d4 *"]);
+        assert!(unplaced(&c).is_empty());
+        // One move on its own is still something talked about.
+        let c = content(&chapter(
+            "**1.e4 e5 2.Nf3 Nc6 3.Bb5**
+
+The Spanish. After 3...a6 4.Ba4
+
+Nf6 is the main move.",
+        ));
+        assert_eq!(mentions(&c), vec![("Nf6", "g8f6")]);
+    }
+
+    #[test]
+    fn a_diagram_restarts_a_line_only_at_its_own_move() {
+        // "2.Kf6 Kb6" in the remark is about another position (the king on
+        // a7); started again from the diagram at move 2 it would be legal,
+        // and the real line after it would then have no place.
+        let c = content(&chapter(
+            "[D 8/8/2p5/k1p1K3/p1P5/P7/8/8]\n\n\
+             **1.Kf5! Kb6**\n\n\
+             If Black's king had been on a7, 1...Kb7 would draw: 2.Ke6 Ka6; or 2.Kf6 Kb6.\n\n\
+             **2.Kf6!**\n\n\
+             2...Kb7 3.Kf7 Kb6 4.Ke8",
+        ));
+        assert_eq!(games(&c), vec!["1. Kf5 Kb6 2. Kf6 (2. Ke6 Ka6) 2... Kb7 3. Kf7 Kb6 4. Ke8 *"]);
+    }
+
+    #[test]
+    fn a_bracket_goes_on_over_a_page_break() {
+        // The side line in brackets is broken by the end of a page; the
+        // bracket closes on the next one, and the line goes on from 4...Nf6.
+        let c = content(&chapter(
+            "**1.e4 e5 2.Nf3 Nc6 3.Bb5**\n\n\
+             A) 3...a6 4.Ba4 Nf6 [4...b5 5.Bb3 Na5\n\n\
+             [D]\n\n\
+             6.Bxf7+ Kxf7 7.Nxe5+ is a trap.] 5.0-0N Be7 is the main line.",
+        ));
+        assert_eq!(games(&c), vec!["1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 (4... b5 5. Bb3 Na5 6. Bxf7+ Kxf7 7. Nxe5+) 5. O-O Be7 *"]);
+        assert!(unplaced(&c).is_empty());
     }
 }

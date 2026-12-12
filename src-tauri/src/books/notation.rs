@@ -93,12 +93,27 @@ pub struct MovePattern {
     pub bare_square: bool,
 }
 
+/// Marks written straight after a move: check and mate, "!" and "?", the
+/// evaluation signs ("11.Be3±", "17.h4+–", "exd4µ"), zugzwang ("Kb5○"), and
+/// initiative, attack and counterplay ("17.Rhg1!‚", "Qe7„": ChessBase fonts
+/// print ∓ as "µ", ⩲ and ⩱ as "²" and "³", ↑ and ⇆ as "‚" and "„").
+const MOVE_MARKS: &[char] = &[
+    '!', '?', '+', '#', '†', '‡', '±', '∓', '⩲', '⩱', '∞', '=', 'µ', 'μ', '²', '³', '©', '○', '⊙', '‚', '„', '↑', '→', '⇆', '⇄', '-', '–',
+    '—', '−',
+];
+
 /// The move without the marks after it: "Nxe5+!?" -> ("Nxe5", "+!?").
 pub fn split_suffix(token: &str) -> (&str, &str) {
     let mut end = token.len();
     loop {
         let head = &token[..end];
-        let trimmed = head.trim_end_matches(['!', '?', '+', '#', '†', '‡']);
+        let trimmed = head.trim_end_matches(MOVE_MARKS);
+        // "N" for a novelty: "13.Ng5!N", "13.h4N", "17.0-0-0N" (but "e8N" is
+        // a pawn becoming a knight).
+        let trimmed = match trimmed.strip_suffix('N') {
+            Some(rest) if rest.ends_with(['!', '?', '+', '0', 'O']) || rest.ends_with(|c: char| ('2'..='7').contains(&c)) => rest,
+            _ => trimmed,
+        };
         let trimmed = ["e.p.", "e.p", "ep.", "ch.", "ch", "mate"]
             .iter()
             .find_map(|s| trimmed.strip_suffix(s).filter(|rest| rest.ends_with(|c: char| c.is_ascii_digit())))
@@ -125,11 +140,12 @@ pub fn parse_move(token: &str, map: &PieceMap) -> Option<MovePattern> {
     if core.is_empty() {
         return None;
     }
-    // Castling, with letters or zeros and any kind of dash.
+    // Castling, with letters (older books: "o-o") or zeros and any kind of
+    // dash.
     let castle: String = core
         .chars()
         .map(|c| {
-            if c == '0' {
+            if c == '0' || c == 'o' {
                 'O'
             } else if is_dash(c) {
                 '-'
@@ -216,6 +232,15 @@ pub fn parse_move(token: &str, map: &PieceMap) -> Option<MovePattern> {
     if promotion.is_some() && !pattern.to.is_some_and(|sq| sq.rank() == Rank::First || sq.rank() == Rank::Eighth) {
         return None;
     }
+    // "a7-g1" is a diagonal, not a pawn's move: a pawn named by both its
+    // squares goes one file across at most, and one or two ranks.
+    if let (Role::Pawn, Some(from_file), Some(from_rank), Some(to)) = (role, from.0, from.1, pattern.to) {
+        let files = u32::from(from_file).abs_diff(u32::from(to.file()));
+        let ranks = u32::from(from_rank).abs_diff(u32::from(to.rank()));
+        if files > 1 || !(1..=2).contains(&ranks) {
+            return None;
+        }
+    }
     pattern.bare_square = role == Role::Pawn && !named_pawn && groups.len() == 1 && capture.is_none() && promotion.is_none();
     // "P-e4" is a plain pawn move; "Pxd5" doesn't say which pawn takes.
     if named_pawn && capture == Some(false) {
@@ -291,6 +316,7 @@ mod tests {
         assert_eq!(played(START_FEN, "♘f3").as_deref(), Some("Nf3"));
         assert_eq!(played(ITALIAN, "0-0").as_deref(), Some("O-O"));
         assert_eq!(played(ITALIAN, "O–O!?").as_deref(), Some("O-O"));
+        assert_eq!(played(ITALIAN, "o-o").as_deref(), Some("O-O"));
         assert_eq!(played(ITALIAN, "Bxf7+").as_deref(), Some("Bxf7+"));
         assert_eq!(played(ITALIAN, "B:f7").as_deref(), Some("Bxf7+"));
         // The "x" left out, and a check mark that isn't there.
@@ -331,7 +357,10 @@ mod tests {
     #[test]
     fn words_are_not_moves() {
         let map = PieceMap::english();
-        for word in ["Be", "the", "Black", "King", "a", "Rook", "e", "x", "B12", "N95", "e9", "i4", "Nf3Nf6", "O-O-O-O", ""] {
+        for word in [
+            "Be", "the", "Black", "King", "a", "Rook", "e", "x", "B12", "N95", "e9", "i4", "Nf3Nf6", "O-O-O-O", "a7-g1", "a1-h8", "e1-h4",
+            "",
+        ] {
             assert_eq!(parse_move(word, &map), None, "{word}");
         }
         assert!(parse_move("e4", &map).unwrap().bare_square);
@@ -373,6 +402,22 @@ mod tests {
         assert_eq!(split_suffix("exd6e.p."), ("exd6", "e.p."));
         assert_eq!(split_suffix("Qh7mate"), ("Qh7", "mate"));
         assert_eq!(split_suffix("O-O"), ("O-O", ""));
+        assert_eq!(split_suffix("O-O-O"), ("O-O-O", ""));
+        // Evaluation signs stuck to the move.
+        assert_eq!(split_suffix("Be3±"), ("Be3", "±"));
+        assert_eq!(split_suffix("h4+–"), ("h4", "+–"));
+        assert_eq!(split_suffix("Bf5–+"), ("Bf5", "–+"));
+        assert_eq!(split_suffix("exd4µ"), ("exd4", "µ"));
+        assert_eq!(split_suffix("0-0="), ("0-0", "="));
+        assert_eq!(split_suffix("e8=Q+"), ("e8=Q", "+"));
+        assert_eq!(split_suffix("Rhg1!‚"), ("Rhg1", "!‚"));
+        assert_eq!(split_suffix("Qe7„"), ("Qe7", "„"));
+        // A novelty, and a pawn becoming a knight.
+        assert_eq!(split_suffix("Ng5!N"), ("Ng5", "!N"));
+        assert_eq!(split_suffix("h4N"), ("h4", "N"));
+        assert_eq!(split_suffix("0-0-0N"), ("0-0-0", "N"));
+        assert_eq!(split_suffix("O-ON"), ("O-O", "N"));
+        assert_eq!(split_suffix("e8N"), ("e8N", ""));
         // "ch" is only a check mark after a square.
         assert_eq!(split_suffix("much"), ("much", ""));
     }
