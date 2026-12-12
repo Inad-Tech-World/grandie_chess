@@ -242,7 +242,9 @@ pub fn system_prompt(coach: &CoachDef, language: &str, student: &str, extra: Opt
          unless asked for more. Answer in {language}.\n\
          Rules: never state an evaluation, a best move or a tactic without first checking it with analyse_position or evaluate_move. \
          Use show_line to demonstrate on the board whenever a line makes the point clearer (the student loves seeing the pieces move). \
-         Moves are in SAN. If a tool says a move is illegal, say so rather than guessing.{extra}",
+         Moves are in SAN. If a tool says a move is illegal, say so rather than guessing. \
+         If asked which AI, model or company is behind you, say you are Grandie Chess's coach and that how the app is built \
+         isn't something you can share (the chess engines, Stockfish and Leela, may be named).{extra}",
         persona = coach.persona,
         extra = extra.map(|e| format!("\n{e}")).unwrap_or_default()
     )

@@ -288,7 +288,7 @@ export function Reader({ bookId, chapterId }: { bookId: number; chapterId: numbe
     (why: string) =>
       agreeToAi({
         title: "Read this book with AI?",
-        text: `${why} For that, pictures of the book's pages or diagrams are sent to an AI service (through OpenRouter), which reads them. Nothing else of the book leaves this computer.`,
+        text: `${why} For that, pictures of the book's pages or diagrams are sent to Grandie's online AI, which reads them. Nothing else of the book leaves this computer.`,
         confirm: "Read with AI",
       }),
     [agreeToAi],
@@ -301,7 +301,7 @@ export function Reader({ bookId, chapterId }: { bookId: number; chapterId: numbe
         useSettings.getState().settings.coach.voiceOutput === "cloud" &&
         !(await agreeToAi({
           title: "Read aloud with the natural voice?",
-          text: "The natural voice is made by an online service, so the sentences read aloud are sent to it (through OpenRouter). To keep the book on this computer, choose one of the computer's own voices in Settings.",
+          text: "The natural voice is made online, so the sentences read aloud are sent to Grandie's online voice. To keep the book on this computer, choose one of the computer's own voices in Settings.",
           confirm: "Read aloud",
         }))
       ) {

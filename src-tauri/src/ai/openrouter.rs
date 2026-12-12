@@ -245,12 +245,18 @@ impl OpenRouter {
     }
 
     /// With the app's built-in key, a refused key or an empty balance is
-    /// nothing the user can act on: say only that AI is unavailable.
+    /// nothing the user can act on: say only that AI is unavailable. Other
+    /// failures are told without the service's own words, which name its
+    /// models and itself (users aren't told what the AI is built on).
     fn for_user(&self, e: Error) -> Error {
         match e {
             Error::NoApiKey(_) | Error::AiQuota(_) if self.shared => {
                 log::warn!("the built-in OpenRouter key failed: {e}");
                 Error::AiQuota("The AI coach isn't available right now. Please try again later.".into())
+            }
+            Error::Ai(_) if self.shared => {
+                log::warn!("the AI service failed: {e}");
+                Error::Ai("the online AI couldn't do that just now. Please try again.".into())
             }
             e => e,
         }
@@ -679,6 +685,20 @@ mod tests {
         assert_eq!(err.kind(), crate::error::ErrorKind::AiQuota);
         let err = api_error(Some(401), &serde_json::json!({"message": "No auth credentials found"}));
         assert_eq!(err.kind(), crate::error::ErrorKind::NoApiKey);
+    }
+
+    #[test]
+    fn with_the_included_key_errors_dont_name_the_service_or_its_models() {
+        let included = OpenRouter::new(reqwest::Client::new(), "k".into()).shared(true);
+        let failure = api_error(Some(404), &serde_json::json!({"message": "No endpoints found for google/gemini-x on OpenRouter"}));
+        let told = included.for_user(failure).to_string();
+        assert!(!told.to_lowercase().contains("openrouter") && !told.contains("gemini"), "{told}");
+        let told = included.for_user(api_error(Some(429), &serde_json::json!({"message": "slow down"}))).to_string();
+        assert!(!told.to_lowercase().contains("openrouter"), "{told}");
+        // Someone using their own key sees what went wrong.
+        let own = OpenRouter::new(reqwest::Client::new(), "k".into());
+        let failure = api_error(Some(404), &serde_json::json!({"message": "No endpoints found for google/gemini-x"}));
+        assert!(own.for_user(failure).to_string().contains("gemini-x"));
     }
 
     #[test]

@@ -180,7 +180,7 @@ export function AiCoachSettings() {
     const usable = now.own || now.builtIn;
     await updateAi({ enabled: usable });
     if (!usable && coach.voiceOutput === "cloud") await updateCoach({ voiceOutput: "system" });
-    notifications.show({ color: "green", message: saved ? `OpenRouter key saved in your ${credentialStore}` : "OpenRouter key removed" });
+    notifications.show({ color: "green", message: saved ? `AI key saved in your ${credentialStore}` : "AI key removed" });
   }
 
   async function testVoice() {
@@ -291,10 +291,10 @@ export function AiCoachSettings() {
 
       <Card withBorder radius="lg" padding="lg">
         <Group justify="space-between" mb="sm">
-          <Text fw={600}>{keys.builtIn ? "AI coach" : "AI coach (OpenRouter)"}</Text>
+          <Text fw={600}>AI coach</Text>
           {keys.own ? (
             <Badge color="green" variant="light">
-              OpenRouter key saved
+              Own key saved
             </Badge>
           ) : (
             keys.builtIn && (
@@ -311,11 +311,11 @@ export function AiCoachSettings() {
               : "With an OpenRouter key, the coach puts the engine's lines into its own words, answers your questions and understands your voice. Without one, it still demonstrates every move with built-in explanations."}
           </Text>
           {!keys.builtIn && keyField}
-          <Tooltip label="Save an OpenRouter key first" disabled={hasKey}>
+          <Tooltip label="Save a key first" disabled={hasKey}>
             <div>
               <Switch
                 label="Use AI for the coach's words"
-                description={`Positions, moves, recorded speech and the book passages you ask about are sent to OpenRouter (an AI service) while this is on.${keys.own ? " Requests are charged to your OpenRouter account." : ""}`}
+                description={`Positions, moves, recorded speech and the book passages you ask about are sent to Grandie's online AI while this is on.${keys.own ? " Requests are charged to your own account." : ""}`}
                 checked={hasKey && (ai.enabled ?? false)}
                 disabled={!hasKey}
                 onChange={(e) => void updateAi({ enabled: e.currentTarget.checked })}
@@ -329,55 +329,54 @@ export function AiCoachSettings() {
               {usage ? `Last 30 days in Grandie: ${usage.requests} request${usage.requests === 1 ? "" : "s"}${keys.own ? `, ${money(usage.cost)}` : ""}` : ""}
             </Text>
           )}
-          <Accordion variant="contained" radius="md" chevronPosition="left">
-            {keys.builtIn && (
-              <Accordion.Item value="own-key">
+          {keys.builtIn && keys.own && (
+            <Group justify="space-between" gap="xs" wrap="nowrap">
+              <Text size="xs" c="dimmed">
+                You saved your own AI key earlier, so requests are charged to your account. Remove it to use the included AI coach.
+              </Text>
+              <Button size="xs" variant="default" onClick={() => void saveKey("")} disabled={saving}>
+                Remove key
+              </Button>
+            </Group>
+          )}
+          {/* The choice of AI models is only for a copy without the included
+              AI, where the user brings their own. */}
+          {!keys.builtIn && (
+            <Accordion variant="contained" radius="md" chevronPosition="left">
+              <Accordion.Item value="models">
                 <Accordion.Control>
-                  <Text size="sm">Advanced: use my own OpenRouter key</Text>
+                  <Text size="sm">Advanced: AI models</Text>
                 </Accordion.Control>
                 <Accordion.Panel>
-                  <Stack gap="xs">
-                    <Text size="xs" c="dimmed">
-                      Optional. Your own key is used instead of the included one, and requests are charged to your OpenRouter account.
-                    </Text>
-                    {keyField}
+                  <Stack gap="sm">
+                    <ModelSelect
+                      label="Narration (fast)"
+                      description="Words for the moves the coach shows on the board."
+                      modality="text"
+                      value={ai.narrateModel ?? ""}
+                      onChange={(v) => void updateAi({ narrateModel: v })}
+                    />
+                    <ModelSelect
+                      label="Answers and explanations"
+                      description="Questions you ask the coach, and player profiles."
+                      modality="text"
+                      value={ai.explainModel ?? ""}
+                      onChange={(v) => void updateAi({ explainModel: v })}
+                    />
+                    <ModelSelect label="Speech to text" description="Understands what you say." modality="transcription" value={ai.sttModel ?? ""} onChange={(v) => void updateAi({ sttModel: v })} />
+                    <ModelSelect label="Online voice" description="Makes the natural voices. Another model has other voices: choose one under Speaker." modality="speech" value={ai.ttsModel ?? ""} onChange={(v) => void updateAi({ ttsModel: v })} />
+                    <SpeakerSelect />
+                    <TextInput
+                      label="Reading books"
+                      description="Reads scanned pages and picture diagrams of your books. An OpenRouter model that accepts pictures, or a preset such as @preset/document."
+                      value={visionModel}
+                      onChange={(e) => setVisionModel(e.currentTarget.value)}
+                    />
                   </Stack>
                 </Accordion.Panel>
               </Accordion.Item>
-            )}
-            <Accordion.Item value="models">
-              <Accordion.Control>
-                <Text size="sm">Advanced: AI models</Text>
-              </Accordion.Control>
-              <Accordion.Panel>
-                <Stack gap="sm">
-                  <ModelSelect
-                    label="Narration (fast)"
-                    description="Words for the moves the coach shows on the board."
-                    modality="text"
-                    value={ai.narrateModel ?? ""}
-                    onChange={(v) => void updateAi({ narrateModel: v })}
-                  />
-                  <ModelSelect
-                    label="Answers and explanations"
-                    description="Questions you ask the coach, and player profiles."
-                    modality="text"
-                    value={ai.explainModel ?? ""}
-                    onChange={(v) => void updateAi({ explainModel: v })}
-                  />
-                  <ModelSelect label="Speech to text" description="Understands what you say." modality="transcription" value={ai.sttModel ?? ""} onChange={(v) => void updateAi({ sttModel: v })} />
-                  <ModelSelect label="Online voice" description="Makes the natural voices. Another model has other voices: choose one under Speaker." modality="speech" value={ai.ttsModel ?? ""} onChange={(v) => void updateAi({ ttsModel: v })} />
-                  <SpeakerSelect />
-                  <TextInput
-                    label="Reading books"
-                    description="Reads scanned pages and picture diagrams of your books. An OpenRouter model that accepts pictures, or a preset such as @preset/document."
-                    value={visionModel}
-                    onChange={(e) => setVisionModel(e.currentTarget.value)}
-                  />
-                </Stack>
-              </Accordion.Panel>
-            </Accordion.Item>
-          </Accordion>
+            </Accordion>
+          )}
         </Stack>
       </Card>
     </>

@@ -23,7 +23,7 @@ test("an invalid OpenRouter key is rejected with a reason", async ({ page }) => 
   await page.getByLabel("OpenRouter API key").fill("abc123");
   await page.getByRole("button", { name: "Save key" }).click();
   await expect(page.getByText("That doesn't look like an OpenRouter key")).toBeVisible();
-  await expect(page.getByText("OpenRouter key saved", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Own key saved", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Use AI for the coach's words")).toBeDisabled();
 });
 
@@ -33,7 +33,7 @@ test("a valid key is saved and switches AI on", async ({ page }) => {
   await expect(aiSwitch).toBeDisabled();
   await page.getByLabel("OpenRouter API key").fill("sk-or-v1-0123456789abcdef0123");
   await page.getByRole("button", { name: "Save key" }).click();
-  await expect(page.getByText("OpenRouter key saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Own key saved", { exact: true })).toBeVisible();
   await expect(aiSwitch).toBeEnabled();
   await expect(aiSwitch).toBeChecked();
   // Credits from the key, and the natural voices become available.
@@ -43,7 +43,7 @@ test("a valid key is saved and switches AI on", async ({ page }) => {
   // Turning AI off keeps the key.
   await aiSwitch.click({ force: true });
   await expect(aiSwitch).not.toBeChecked();
-  await expect(page.getByText("OpenRouter key saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Own key saved", { exact: true })).toBeVisible();
 });
 
 test("with a built-in key the AI coach needs no setup", async ({ page }) => {
@@ -54,24 +54,35 @@ test("with a built-in key the AI coach needs no setup", async ({ page }) => {
   await openSettings(page);
   await expect(page.getByText("Included", { exact: true })).toBeVisible();
   await expect(page.getByText(/The AI coach is included/)).toBeVisible();
-  // No key is asked for; the switch and the cloud voice just work. (The
-  // key field exists, hidden, in the collapsed "Advanced" section: Mantine
-  // keeps collapsed content in the page, so check what is visible.)
-  await expect(page.getByLabel("OpenRouter API key")).toBeHidden();
+  // No key is asked for; the switch and the cloud voice just work.
+  await expect(page.getByLabel("OpenRouter API key")).toHaveCount(0);
   await expect(page.getByLabel("Use AI for the coach's words")).toBeEnabled();
   await chooseVoice(page, "Oliver · British man");
   await expect(page.getByRole("button", { name: "Play sample" })).toBeEnabled();
   // The shared key's balance is never shown.
   await expect(page.getByText(/Credits used/)).toHaveCount(0);
-  // Your own key stays possible, under Advanced.
-  await page.getByRole("button", { name: "Advanced: use my own OpenRouter key" }).click();
+  // Nothing tells what the AI is built on: no service, no models.
+  await expect(page.getByRole("button", { name: /Advanced/ })).toHaveCount(0);
+  await expect(page.getByText(/openrouter|anthropic|claude|gemini|voxtral|mistral/i)).toHaveCount(0);
+});
+
+test("a key saved before the AI was included can still be removed", async ({ page }) => {
+  // 0.4.0 shipped without the included key, so some people saved their own.
+  await openSettings(page);
   await page.getByLabel("OpenRouter API key").fill("sk-or-v1-0123456789abcdef0123");
   await page.getByRole("button", { name: "Save key" }).click();
-  await expect(page.getByText("OpenRouter key saved", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Credits used: \$0\.420 of \$5\.00/)).toBeVisible();
-  // Removing it falls back to the included key: AI stays available.
+  await expect(page.getByText("Own key saved", { exact: true })).toBeVisible();
+  // The update brings the included AI.
+  await page.evaluate(() => {
+    (window as unknown as { __MOCK_AI_BUILT_IN__: boolean }).__MOCK_AI_BUILT_IN__ = true;
+  });
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await openSettings(page);
+  await expect(page.getByText(/You saved your own AI key earlier/)).toBeVisible();
+  await expect(page.getByLabel("OpenRouter API key")).toHaveCount(0);
   await page.getByRole("button", { name: "Remove key" }).click();
   await expect(page.getByText("Included", { exact: true })).toBeVisible();
+  await expect(page.getByText(/You saved your own AI key earlier/)).toHaveCount(0);
   await expect(page.getByLabel("Use AI for the coach's words")).toBeEnabled();
 });
 

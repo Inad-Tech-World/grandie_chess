@@ -67,5 +67,5 @@ export function currentChoice(output: VoiceOutput | null | undefined, systemVoic
 /** The name of a natural voice; one set under Advanced that isn't in the
  *  list is shown by the service's own name. */
 export function naturalLabel(model: string, voice: string): string {
-  return NATURAL_VOICES.find((v) => v.model === model && v.voice === voice)?.label ?? `${voice} (${model.split("/").pop() ?? model})`;
+  return NATURAL_VOICES.find((v) => v.model === model && v.voice === voice)?.label ?? voice;
 }

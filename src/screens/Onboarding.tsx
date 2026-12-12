@@ -213,7 +213,7 @@ export function Onboarding() {
           <Text size="xs" c="dimmed">
             {aiIncluded
               ? "The AI coach is included: it explains in its own words, and you can talk to it."
-              : "Tip: add an OpenRouter key in Settings to let the coach explain in its own words and to talk to it."}
+              : "Tip: add an AI key in Settings to let the coach explain in its own words and to talk to it."}
           </Text>
           <Group justify="flex-end">
             <Button onClick={() => void finish()}>Start playing</Button>

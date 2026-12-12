@@ -21,10 +21,10 @@ describe("the voice setting", () => {
     expect(currentChoice("off", "Daniel", "m/tts", "v1")).toEqual({ kind: "off" });
   });
 
-  it("names the listed voices, and shows any other by the service's name", () => {
+  it("names the listed voices, and any other by the voice alone (never the model behind it)", () => {
     const jane = NATURAL_VOICES.find((v) => v.voice === "gb_jane_confident")!;
     expect(naturalLabel(jane.model, jane.voice)).toBe("Jane · British woman");
-    expect(naturalLabel("elevenlabs/eleven-v4", "rachel")).toBe("rachel (eleven-v4)");
+    expect(naturalLabel("elevenlabs/eleven-v4", "rachel")).toBe("rachel");
     // No two entries look alike or stand for the same voice.
     expect(new Set(NATURAL_VOICES.map((v) => v.label)).size).toBe(NATURAL_VOICES.length);
     expect(new Set(NATURAL_VOICES.map((v) => `${v.model}|${v.voice}`)).size).toBe(NATURAL_VOICES.length);
