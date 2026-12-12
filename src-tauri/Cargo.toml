@@ -1,6 +1,6 @@
 [package]
 name = "grandie-chess"
-version = "0.4.2"
+version = "0.4.3"
 description = "Grandie Chess: a chess training app powered by Leela Chess Zero"
 authors = ["Grandie Chess contributors"]
 license = "GPL-3.0-or-later"
