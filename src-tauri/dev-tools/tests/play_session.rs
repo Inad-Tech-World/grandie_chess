@@ -65,7 +65,7 @@ fn wait_for(rx: &Receiver<PlaySnapshot>, what: &str, pred: impl Fn(&PlaySnapshot
 }
 
 fn setup(side: SideChoice, tc: Option<TimeControl>) -> PlaySetup {
-    PlaySetup { opponent: "maia-1100".into(), user_side: side, time_control: tc, start_fen: None, allow_takebacks: true }
+    PlaySetup { opponent: "maia-1100".into(), user_side: side, time_control: tc, start_fen: None, allow_takebacks: true, book: None }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
