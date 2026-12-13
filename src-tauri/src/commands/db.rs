@@ -203,7 +203,7 @@ pub async fn explorer_lichess(
     let (token, source) = blocking(|| Ok(crate::secrets::lichess_token()))
         .await?
         .ok_or_else(|| Error::NotFound("Add a Lichess API token in Settings to use the Lichess explorer.".into()))?;
-    crate::net::explorer::explore(&state.http, &state.explorer_cache, (&token, source), &db, &fen, &speeds, &ratings).await
+    crate::net::explorer::explore(&state.http, &state.explorer_cache, (&token, source), &db, &fen, &speeds, &ratings, None).await
 }
 
 /// Which Lichess tokens this copy of the app has.

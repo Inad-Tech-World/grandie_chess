@@ -16,6 +16,7 @@ pub mod files;
 pub mod masters;
 pub mod play;
 pub mod review;
+pub mod study;
 pub mod training;
 pub mod voice;
 

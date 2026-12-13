@@ -46,7 +46,9 @@ async fn narrate_script(state: &AppState, coach: &CoachDef, mut script: CoachScr
         return script;
     }
     let settings = state.settings();
-    ctx.student = student(state).await;
+    // Who "you" are (from the script) and how strong they are.
+    let about = student(state).await;
+    ctx.student = if ctx.student.is_empty() { about } else { format!("{} {about}", ctx.student) };
     let model = settings.ai.narrate_model.clone();
     let drafts: Vec<&str> = script.says().map(|(_, _, t)| t).chain(std::iter::once(script.start_fen.as_str())).collect();
     let verbosity = format!("{:?}", settings.coach.verbosity);
@@ -342,6 +344,7 @@ pub async fn coach_walk_game(
         facts: serde_json::json!({ "moments": moments }),
         allowed_moves: allowed,
         student: nctx_student,
+        teaching: false,
     };
     Ok(narrate_script(&state, &coach, script, nctx).await)
 }

@@ -1,0 +1,177 @@
+// Study's front page: the three tracks, what's waiting (tests due, the
+// course in progress), and importing a Lichess study.
+
+import { useEffect, useState } from "react";
+import { Badge, Button, Card, Group, Progress, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from "@mantine/core";
+import { IconBook2, IconChessKnight, IconCrown, IconDownload, IconPlayerPlay } from "@tabler/icons-react";
+import { commands, notifyError, unwrap, type StudyOverview } from "../lib/api";
+import { withBusy } from "../stores/busy";
+import { themeLabel } from "../screens/PuzzlesScreen";
+import { useStudy } from "./store";
+
+export function StudyHome() {
+  const go = useStudy((s) => s.go);
+  const [overview, setOverview] = useState<StudyOverview | null>(null);
+  const [link, setLink] = useState("");
+
+  useEffect(() => {
+    void commands.studyOverview().then((r) => {
+      if (r.status === "ok") setOverview(r.data);
+      else notifyError("Couldn't load your studies", r.error);
+    });
+  }, []);
+
+  async function importStudy() {
+    try {
+      const ids = await withBusy("Importing the study…", () => unwrap(commands.studyImport(link.trim())));
+      setLink("");
+      if (ids[0] !== undefined) go({ kind: "course", courseId: ids[0] });
+    } catch (e) {
+      notifyError("The study couldn't be imported", e);
+    }
+  }
+
+  const current = overview?.courses[0];
+  const due = overview?.drill.dueNow ?? 0;
+  const weakest = overview?.themes.slice(0, 3) ?? [];
+  return (
+    <div className="screen" style={{ maxWidth: 980 }}>
+      <Title order={2} mb={4}>
+        Study
+      </Title>
+      <Text c="dimmed" mb="lg">
+        Your coach teaches you openings with the replies you'll really meet, then you test yourself and play on to the endgame. Middlegame tactics and the
+        essential endgames complete the picture.
+      </Text>
+
+      {overview && (current || due > 0) && (
+        <Card withBorder radius="lg" padding="md" mb="md">
+          <Group justify="space-between">
+            <div>
+              {current && (
+                <Text fw={600}>
+                  Continue: {current.name}{" "}
+                  <Text span size="sm" c="dimmed">
+                    {current.learned} of {current.lessons} lessons learned
+                  </Text>
+                </Text>
+              )}
+              {due > 0 && (
+                <Text size="sm" c="dimmed">
+                  {due} position{due === 1 ? "" : "s"} to test today
+                </Text>
+              )}
+            </div>
+            <Group gap="xs">
+              {due > 0 && (
+                <Button variant="light" onClick={() => go({ kind: "test", courseId: null })}>
+                  Test yourself
+                </Button>
+              )}
+              {current && (
+                <Button leftSection={<IconPlayerPlay size={16} />} onClick={() => go({ kind: "course", courseId: current.id })}>
+                  Continue
+                </Button>
+              )}
+            </Group>
+          </Group>
+        </Card>
+      )}
+
+      <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md" mb="lg">
+        <Card withBorder radius="lg" padding="lg" className="study-track">
+          <IconBook2 size={28} stroke={1.5} />
+          <Text fw={700} mt={6}>
+            Openings
+          </Text>
+          <Text size="sm" c="dimmed" mb="sm">
+            Learn an opening move by move, with the common replies at your level and today's master moves. Then test yourself and play it out.
+          </Text>
+          {overview ? (
+            <Text size="xs" c="dimmed" mb="sm">
+              {overview.courses.length} course{overview.courses.length === 1 ? "" : "s"}
+            </Text>
+          ) : (
+            <Skeleton height={12} width={80} mb="sm" />
+          )}
+          <Button fullWidth onClick={() => go({ kind: "openings" })}>
+            Choose an opening
+          </Button>
+        </Card>
+        <Card withBorder radius="lg" padding="lg" className="study-track">
+          <IconChessKnight size={28} stroke={1.5} />
+          <Text fw={700} mt={6}>
+            Middlegame
+          </Text>
+          <Text size="sm" c="dimmed" mb="sm">
+            Tactics by theme: the coach shows the idea, then you solve puzzles at your level. Practise the positions your openings lead to.
+          </Text>
+          {weakest.length > 0 ? (
+            <Group gap={4} mb="sm">
+              {weakest.map((t) => (
+                <Badge key={t.theme} variant="light" color="orange">
+                  {themeLabel(t.theme)}: {Math.round((t.solved / Math.max(1, t.attempts)) * 100)}%
+                </Badge>
+              ))}
+            </Group>
+          ) : (
+            <Text size="xs" c="dimmed" mb="sm">
+              Your weakest themes will show here.
+            </Text>
+          )}
+          <Button fullWidth onClick={() => go({ kind: "tactics", track: "middlegame" })}>
+            Train tactics
+          </Button>
+        </Card>
+        <Card withBorder radius="lg" padding="lg" className="study-track">
+          <IconCrown size={28} stroke={1.5} />
+          <Text fw={700} mt={6}>
+            Endgame
+          </Text>
+          <Text size="sm" c="dimmed" mb="sm">
+            The essential endgames, played against perfect defence: basic mates, pawn endings, Lucena and Philidor, and more.
+          </Text>
+          {overview ? (
+            <>
+              <Text size="xs" c="dimmed">
+                {overview.endgamesSolved} of {overview.endgamesTotal} solved · {overview.endgameStars} stars
+              </Text>
+              <Progress value={(overview.endgamesSolved / Math.max(1, overview.endgamesTotal)) * 100} size="xs" mt={4} mb="sm" />
+            </>
+          ) : (
+            <Skeleton height={12} width={120} mb="sm" />
+          )}
+          <Group grow gap="xs">
+            <Button onClick={() => go({ kind: "endgames" })}>Endgames</Button>
+            <Button variant="light" onClick={() => go({ kind: "tactics", track: "endgame" })}>
+              Puzzles
+            </Button>
+          </Group>
+        </Card>
+      </SimpleGrid>
+
+      <Card withBorder radius="lg" padding="md">
+        <Text fw={600} mb={4}>
+          Import a Lichess study
+        </Text>
+        <Text size="sm" c="dimmed" mb="sm">
+          Paste the link of a public study: its chapters become lessons, and chapters with a goal become practice positions.
+        </Text>
+        <Stack gap="xs">
+          <Group gap="xs" align="flex-end">
+            <TextInput
+              style={{ flex: 1 }}
+              placeholder="https://lichess.org/study/…"
+              value={link}
+              onChange={(e) => setLink(e.currentTarget.value)}
+              aria-label="Lichess study link"
+            />
+            <Button leftSection={<IconDownload size={16} />} disabled={!link.trim()} onClick={() => void importStudy()}>
+              Import
+            </Button>
+          </Group>
+        </Stack>
+      </Card>
+    </div>
+  );
+}

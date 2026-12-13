@@ -283,6 +283,77 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (book_id, hash)
     );
     "#,
+    // 7: Study mode: opening courses (built from the explorer and the
+    // engine), their lessons and spaced-repetition cards, practice results,
+    // and answers from Lichess (explorer, tablebase) kept so courses and
+    // endgames work offline once fetched.
+    r#"
+    CREATE TABLE study_courses (
+        id INTEGER PRIMARY KEY,
+        -- The catalogue's opening id; NULL for a line of the user's own or
+        -- an imported Lichess study.
+        opening_id TEXT,
+        name TEXT NOT NULL,
+        -- The side the user learns: 'white' or 'black'.
+        side TEXT NOT NULL,
+        source TEXT NOT NULL,
+        -- The course (moves, statistics, lessons) as zstd-compressed JSON.
+        content BLOB NOT NULL,
+        version INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        opened_at INTEGER
+    );
+
+    CREATE TABLE study_lessons (
+        course_id INTEGER NOT NULL REFERENCES study_courses (id) ON DELETE CASCADE,
+        idx INTEGER NOT NULL,
+        learned_at INTEGER,
+        -- The fewest wrong moves in a run through the lesson.
+        best_mistakes INTEGER,
+        PRIMARY KEY (course_id, idx)
+    );
+
+    CREATE TABLE study_cards (
+        course_id INTEGER NOT NULL REFERENCES study_courses (id) ON DELETE CASCADE,
+        -- The position's hash, as text.
+        key TEXT NOT NULL,
+        fen TEXT NOT NULL,
+        -- UCI moves from the start to the position.
+        line TEXT NOT NULL,
+        -- JSON [{uci, san}]: the course's moves here.
+        expected TEXT NOT NULL,
+        lesson INTEGER NOT NULL,
+        due REAL NOT NULL,
+        stability REAL NOT NULL DEFAULT 0,
+        difficulty REAL NOT NULL DEFAULT 0,
+        elapsed_days INTEGER NOT NULL DEFAULT 0,
+        scheduled_days INTEGER NOT NULL DEFAULT 0,
+        reps INTEGER NOT NULL DEFAULT 0,
+        lapses INTEGER NOT NULL DEFAULT 0,
+        state INTEGER NOT NULL DEFAULT 0,
+        last_review REAL,
+        PRIMARY KEY (course_id, key)
+    );
+
+    -- Endgame and middlegame practice, tactics lessons and played-out games.
+    CREATE TABLE study_results (
+        id INTEGER PRIMARY KEY,
+        kind TEXT NOT NULL,
+        item TEXT NOT NULL,
+        success INTEGER NOT NULL,
+        stars INTEGER,
+        moves INTEGER,
+        hints INTEGER,
+        at INTEGER NOT NULL
+    );
+    CREATE INDEX study_results_item ON study_results (kind, item);
+
+    CREATE TABLE net_cache (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL
+    );
+    "#,
 ];
 
 /// Work a migration's SQL can't do, run in the same transaction.

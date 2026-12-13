@@ -14,7 +14,7 @@ import { useSettings } from "../stores/settings";
 import { grandieGameId, openAnalysisFromPgn, savePgnText } from "../lib/actions";
 import { playSound, soundForSan } from "../lib/sounds";
 import { useApp, newId } from "../stores/app";
-import { useCoach } from "../stores/coach";
+import { speechScript, useCoach } from "../stores/coach";
 import { CoachPanel } from "../coach/CoachPanel";
 import { useCoachBoard } from "../coach/useCoachBoard";
 import { announce } from "../coach/speech";
@@ -32,6 +32,25 @@ export function PlayScreen({ sessionId }: { sessionId: number }) {
   const coachOwner = `play:${sessionId}`;
   const coachBoard = useCoachBoard(coachOwner);
   const coachMode = usePlay((s) => s.coachModes[sessionId] ?? "off");
+
+  // A game that follows a Study course: say when it leaves the course, or
+  // when the course's line ends and the game goes on freely.
+  const bookNote = useRef<string | null>(null);
+  const book = snap?.book;
+  useEffect(() => {
+    if (!book || !snap) return;
+    const key = book.left ? `left-${book.left.ply}` : book.endedAt !== null ? `end-${book.endedAt}` : null;
+    if (key === bookNote.current) return;
+    bookNote.current = key;
+    if (!key) return;
+    const opponent = snap.userSide === "white" ? "Black" : "White";
+    const text = book.left
+      ? book.left.byUser
+        ? `The course plays ${book.left.course.join(" or ")} here, but you chose ${book.left.played}. From here on you're out of the course: play on, and the coach will warn you about mistakes.`
+        : `${opponent} left the course with ${book.left.played}; the course expected ${book.left.course.join(" or ")}. Now find good moves on your own.`
+      : "That's the end of the course's line. The game goes on: the coach is watching for mistakes.";
+    useCoach.getState().enqueue(speechScript(text), coachOwner);
+  }, [book, snap, coachOwner]);
   const [verdict, setVerdict] = useState<{ verdict: CoachVerdict; san: string } | null>(null);
   // Actions that wait for the engine or the database, shown on their buttons.
   const [busy, setBusy] = useState<"hint" | "draw" | "review" | null>(null);

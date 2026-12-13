@@ -26,6 +26,7 @@ function snap(seq: number, moves: string[]): PlaySnapshot {
     canTakeback: false,
     canOfferDraw: true,
     error: null,
+    book: null,
   };
 }
 

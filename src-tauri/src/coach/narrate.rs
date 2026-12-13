@@ -30,6 +30,10 @@ pub struct NarrationContext {
     /// About the student: which side "you" is ("The student played Black in
     /// this game; Maia 2200 played White…"), or that it isn't their game.
     pub student: String,
+    /// An opening lesson: the coach may also explain the opening's
+    /// well-known ideas, not only the facts given.
+    #[serde(skip)]
+    pub teaching: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -62,6 +66,18 @@ pub fn system_prompt(coach: &CoachDef, settings: &CoachSettings) -> String {
         persona = coach.persona,
         lang = settings.language,
         rule = verbosity_rule(settings.verbosity),
+    )
+}
+
+/// For an opening lesson, the coach may teach the opening's ideas too.
+fn lesson_rules(prompt: String, teaching: bool) -> String {
+    if !teaching {
+        return prompt;
+    }
+    format!(
+        "{prompt} This is an opening lesson: besides the facts given, explain the well-known ideas of this opening the way a good \
+         coach would (plans, pawn structures, where the pieces belong, what each side aims for), but name no moves outside \
+         allowedMoves and give no evaluations other than those given."
     )
 }
 
@@ -115,7 +131,7 @@ pub async fn polish(
     // allowance grows with the number of lines.
     let req = ChatRequest {
         model: model.to_string(),
-        messages: vec![Message::system(system_prompt(coach, settings)), Message::user(user.to_string())],
+        messages: vec![Message::system(lesson_rules(system_prompt(coach, settings), ctx.teaching)), Message::user(user.to_string())],
         temperature: Some(0.5),
         max_tokens: Some(narration_tokens(steps.len())),
         reasoning: Some(json!({ "enabled": false })),

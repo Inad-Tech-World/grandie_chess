@@ -65,7 +65,15 @@ impl ExplorerCache {
     }
 }
 
-/// `db` is "lichess" or "masters". `speeds` / `ratings` filter the lichess database.
+/// The query key of an explorer request, for caches.
+pub fn query_key(db: &str, fen: &str, speeds: &[String], ratings: &[u32], since: Option<u32>) -> String {
+    format!("{db}|{fen}|{}|{ratings:?}|{since:?}", speeds.join(","))
+}
+
+/// `db` is "lichess" or "masters". `speeds` / `ratings` filter the lichess
+/// database; `since` (a year) keeps only masters games from then on, for
+/// today's theory.
+#[allow(clippy::too_many_arguments)]
 pub async fn explore(
     client: &reqwest::Client,
     cache: &ExplorerCache,
@@ -74,6 +82,7 @@ pub async fn explore(
     fen: &str,
     speeds: &[String],
     ratings: &[u32],
+    since: Option<u32>,
 ) -> Result<ExplorerResult> {
     if db != "lichess" && db != "masters" {
         return Err(Error::other(format!("unknown explorer database {db}")));
@@ -91,6 +100,8 @@ pub async fn explore(
         if !ratings.is_empty() {
             query.push(("ratings".into(), ratings.iter().map(u32::to_string).collect::<Vec<_>>().join(",")));
         }
+    } else if let Some(year) = since {
+        query.push(("since".into(), year.to_string()));
     }
     let key = format!("{db}|{query:?}");
     if let Some(hit) = cache.get(&key) {

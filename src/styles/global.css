@@ -999,3 +999,17 @@ textarea,
 .book-diagram-actions:focus-within {
   opacity: 1;
 }
+
+/* Study mode */
+.study-track,
+.study-opening {
+  display: flex;
+  flex-direction: column;
+}
+.study-row {
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+.study-row:hover {
+  border-color: var(--mantine-color-teal-6);
+}

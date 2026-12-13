@@ -209,6 +209,12 @@ fn puzzle_from(r: &rusqlite::Row) -> rusqlite::Result<Puzzle> {
 /// start. `ORDER BY random()` instead read and sorted every puzzle in the
 /// window (about 340,000 near 1500) for each puzzle, which took seconds.
 pub fn next(pool: &DbPool, rating: f64, theme: Option<&str>, exclude: &[String]) -> Result<Option<Puzzle>> {
+    next_matching(pool, rating, theme, None, exclude)
+}
+
+/// [`next`], optionally only puzzles from games in an opening (a Lichess
+/// opening tag such as "Sicilian_Defense_Najdorf_Variation").
+pub fn next_matching(pool: &DbPool, rating: f64, theme: Option<&str>, opening: Option<&str>, exclude: &[String]) -> Result<Option<Puzzle>> {
     let conn = pool.get()?;
     let max_rowid: i64 = conn.query_row("SELECT COALESCE(max(rowid), 0) FROM puzzles", [], |r| r.get(0))?;
     if max_rowid == 0 {
@@ -228,6 +234,10 @@ pub fn next(pool: &DbPool, rating: f64, theme: Option<&str>, exclude: &[String])
             if let Some(t) = theme.filter(|t| !t.is_empty()) {
                 sql.push_str(&format!(" AND themes LIKE ?{}", args.len() + 1));
                 args.push(Value::Text(format!("% {t} %")));
+            }
+            if let Some(o) = opening.filter(|o| !o.is_empty()) {
+                sql.push_str(&format!(" AND (' ' || opening || ' ') LIKE ?{}", args.len() + 1));
+                args.push(Value::Text(format!("% {o} %")));
             }
             if !exclude.is_empty() {
                 let marks: Vec<String> = (0..exclude.len()).map(|i| format!("?{}", args.len() + 1 + i)).collect();

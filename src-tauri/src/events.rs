@@ -64,6 +64,16 @@ impl crate::analysis::live::AnalysisSink for TauriAnalysisSink {
     }
 }
 
+/// Progress of building a Study course: positions looked up so far
+/// (`done` is u32::MAX when finished).
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct StudyProgress {
+    pub job: String,
+    pub done: u32,
+    pub note: String,
+}
+
 /// Progress of a database import.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 #[serde(rename_all = "camelCase")]

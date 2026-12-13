@@ -13,6 +13,7 @@ pub mod net;
 pub mod paths;
 pub mod secrets;
 pub mod settings;
+pub mod study;
 pub mod training;
 pub mod voice;
 
@@ -31,6 +32,28 @@ use tauri_specta::{collect_commands, collect_events};
 pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(collect_commands![
+            commands::study::study_catalog,
+            commands::study::study_courses,
+            commands::study::study_course_build,
+            commands::study::study_course_rebuild,
+            commands::study::study_course_delete,
+            commands::study::study_course,
+            commands::study::study_lesson,
+            commands::study::study_lesson_done,
+            commands::study::study_check_move,
+            commands::study::study_due,
+            commands::study::study_grade,
+            commands::study::study_book,
+            commands::study::study_endgames,
+            commands::study::study_practice_move,
+            commands::study::study_practice_hint,
+            commands::study::study_record,
+            commands::study::study_results,
+            commands::study::study_tactic_themes,
+            commands::study::study_tactic_puzzle,
+            commands::study::study_tactic_demo,
+            commands::study::study_import,
+            commands::study::study_overview,
             commands::app::app_info,
             commands::app::app_log_error,
             commands::books::books_list,
@@ -163,6 +186,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             events::SettingsChanged,
             events::CoachEvent,
             events::VoiceLevel,
+            events::StudyProgress,
         ])
 }
 

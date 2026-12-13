@@ -9,6 +9,7 @@ import { install as installAi } from "./ai";
 import { install as installBooks } from "./books";
 import { install as installCoach } from "./coach";
 import { install as installMasters } from "./masters";
+import { install as installStudy } from "./study";
 
 export type Handler = (args: Record<string, unknown>) => unknown;
 export type Register = (name: string, handler: Handler) => void;
@@ -28,4 +29,5 @@ export function installFeatureMocks(register: Register, helpers: MockHelpers) {
   installCoach(register, helpers);
   installMasters(register, helpers);
   installBooks(register, helpers);
+  installStudy(register, helpers);
 }

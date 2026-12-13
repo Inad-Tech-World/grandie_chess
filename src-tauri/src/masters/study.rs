@@ -228,6 +228,7 @@ pub fn walkthrough_script(
         facts: serde_json::json!({ "game": title, "master": master_name, "moments": facts }),
         allowed_moves: allowed,
         student: String::new(),
+        teaching: false,
     };
     Ok((script, ctx))
 }
@@ -327,6 +328,7 @@ pub fn guess_script(
         }),
         allowed_moves: allowed,
         student: String::new(),
+        teaching: false,
     };
     let verdict = if also_good { GuessVerdict::AlsoGood } else { GuessVerdict::Miss };
     Ok((

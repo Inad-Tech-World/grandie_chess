@@ -273,6 +273,7 @@ function startGame(setup: PlaySetup): PlaySnapshot {
       canTakeback: false,
       canOfferDraw: true,
       error: null,
+      book: null,
     },
     clock: setup.timeControl ? { white: setup.timeControl.initialMs, black: setup.timeControl.initialMs, running: null, since: Date.now() } : null,
     generation: 0,

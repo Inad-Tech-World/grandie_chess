@@ -1,0 +1,200 @@
+{
+  "note": "Grandie's endgame curriculum. Positions checked against the Lichess tablebase on 2026-12-13 (see study::endgames tests). `par` is a fair number of moves for the goal; texts are Grandie's own.",
+  "sections": [
+    {
+      "id": "mates",
+      "title": "Basic checkmates",
+      "positions": [
+        {
+          "id": "mate-queen",
+          "title": "Queen and king against king",
+          "fen": "8/8/8/4k3/8/8/8/3QK3 w - - 0 1",
+          "goal": "mate",
+          "par": 10,
+          "intro": "With a queen the mate is quick if you herd the king to the edge. Use the queen to box the king in, a knight's move away from it, and bring your own king up to help. Watch out for stalemate: always leave the king a square to go to until the final check.",
+          "hints": ["Keep the queen a knight's move from the enemy king and follow it as it retreats.", "Once the king is on the edge, bring your king up before giving the final check."]
+        },
+        {
+          "id": "mate-two-rooks",
+          "title": "The ladder: two rooks",
+          "fen": "8/8/8/4k3/8/8/8/R3K2R w - - 0 1",
+          "goal": "mate",
+          "par": 7,
+          "intro": "Two rooks mate without the king's help. One rook cuts the king off along a rank, the other checks on the next rank, and they climb like the rungs of a ladder until the king runs out of board.",
+          "hints": ["Give check with one rook while the other guards the rank behind the king.", "If the king attacks a rook, move it to the far side of the board and carry on climbing."]
+        },
+        {
+          "id": "mate-rook",
+          "title": "Rook and king against king",
+          "fen": "8/8/8/4k3/8/8/8/R3K3 w - - 0 1",
+          "goal": "mate",
+          "par": 18,
+          "intro": "A rook alone can't mate: your king has to help. Cut the enemy king off with the rook, bring your king opposite it, and check when the kings face each other. Shrink the box one rank or file at a time.",
+          "hints": ["Use the rook to cut the king off, then walk your king towards it.", "Check only when the kings stand opposite each other; otherwise make a waiting move with the rook."]
+        },
+        {
+          "id": "mate-two-bishops",
+          "title": "Two bishops",
+          "fen": "8/8/8/4k3/8/8/8/2B1KB2 w - - 0 1",
+          "goal": "mate",
+          "par": 22,
+          "intro": "Side by side, two bishops make a wall the king can't cross. Use them together with your king to push the enemy king into a corner, where the mate happens.",
+          "hints": ["Place the bishops next to each other to block two neighbouring diagonals.", "Your king must come close; the bishops alone only restrict."]
+        },
+        {
+          "id": "mate-bishop-knight",
+          "title": "Bishop and knight",
+          "fen": "7k/8/5K2/8/8/8/8/2B1N3 w - - 0 1",
+          "goal": "mate",
+          "par": 9,
+          "intro": "The hardest of the basic mates, here in its final phase. Bishop and knight can only mate in a corner of the bishop's colour; this king is already in the right corner (h8 is a dark square, like your bishop). Keep it there.",
+          "hints": ["Take the f7 square away with your king so the enemy king stays on the edge.", "The knight covers the squares the bishop can't; bring it closer."]
+        }
+      ]
+    },
+    {
+      "id": "pawns",
+      "title": "Pawn endgames",
+      "positions": [
+        {
+          "id": "square",
+          "title": "The rule of the square",
+          "fen": "8/8/8/k7/8/8/6P1/K7 w - - 0 1",
+          "goal": "promote",
+          "par": 6,
+          "intro": "Can the king catch the pawn? Draw a square from the pawn to its queening rank: if the king can step inside it, it catches the pawn. A pawn on its starting square may move two squares, so count from the square it lands on.",
+          "hints": ["Every tempo counts: which pawn move takes the square away from the black king?", "Push the pawn two squares at once."]
+        },
+        {
+          "id": "square-defence",
+          "title": "Catching the pawn",
+          "fen": "8/8/8/1k6/8/8/6P1/K7 b - - 0 1",
+          "goal": "draw in 10",
+          "par": 10,
+          "intro": "Now you defend. White's king is too far to help its pawn, so your king only has to step into the pawn's square in time. Head straight for the queening square.",
+          "hints": ["Go diagonally towards the pawn: a diagonal step gets closer on two lines at once.", "Once you're in the square, keep blocking the pawn's path."]
+        },
+        {
+          "id": "key-squares",
+          "title": "Key squares: lead with the king",
+          "fen": "8/8/3k4/8/8/2K5/3P4/8 w - - 0 1",
+          "goal": "promote",
+          "par": 12,
+          "intro": "A king and pawn win against a king when your king reaches a key square: the squares two ranks in front of the pawn (here c4, d4 and e4 for a start, later the 6th rank). Lead with the king; push the pawn only when the king has done its job.",
+          "hints": ["Don't push the pawn yet: bring the king forward first.", "Aim for the squares in front of the pawn, beside the enemy king."]
+        },
+        {
+          "id": "opposition",
+          "title": "Taking the opposition",
+          "fen": "8/8/4k3/8/8/4K3/4P3/8 w - - 0 1",
+          "goal": "promote",
+          "par": 12,
+          "intro": "When the kings face each other with one square between them, the side that doesn't have to move has the opposition: the other king must give way. Take the opposition, and make the defending king step aside.",
+          "hints": ["Move your king up to face the black king with one square between them.", "When the black king steps aside, step forward past it."]
+        },
+        {
+          "id": "sixth-rank",
+          "title": "King on the sixth rank",
+          "fen": "4k3/8/4K3/4P3/8/8/8/8 w - - 0 1",
+          "goal": "promote",
+          "par": 6,
+          "intro": "With your king on the sixth rank in front of its pawn, the win is certain whoever is to move. Here a king move to the side gains the decisive squares in front of the pawn.",
+          "hints": ["Step to the side with the king; the pawn's push comes after.", "Kd6 or Kf6: then the pawn walks to the seventh with check."]
+        },
+        {
+          "id": "opposition-defence",
+          "title": "Holding the opposition",
+          "fen": "8/8/8/4k3/8/8/4PK2/8 b - - 0 1",
+          "goal": "draw in 15",
+          "par": 15,
+          "intro": "The defender's rule: stay in front of the pawn, and when White's king comes close, take the opposition yourself. If you're pushed back, go straight back, never to the side.",
+          "hints": ["Keep your king in front of the pawn.", "When retreating, go straight back so you can take the opposition again."]
+        },
+        {
+          "id": "outside-passer",
+          "title": "The outside passed pawn",
+          "fen": "8/5pk1/6p1/8/P7/6P1/5PK1/8 w - - 0 1",
+          "goal": "promote",
+          "par": 25,
+          "intro": "A passed pawn far from the other pawns is a decoy: the enemy king must go and stop it, and while it does, your king eats the pawns on the other side.",
+          "hints": ["Push the a-pawn to drag the black king away.", "When the black king leaves, march your king to the kingside pawns."]
+        },
+        {
+          "id": "breakthrough",
+          "title": "The breakthrough",
+          "fen": "8/ppp5/8/PPP5/8/8/8/k6K w - - 0 1",
+          "goal": "promote",
+          "par": 6,
+          "intro": "Three pawns against three, and neither king can help. A sacrifice in the middle breaks through: after the captures, one of your pawns runs through unopposed.",
+          "hints": ["Sacrifice the middle pawn first.", "1.b6!: whichever pawn takes, the next sacrifice opens a path."]
+        }
+      ]
+    },
+    {
+      "id": "rooks",
+      "title": "Rook endgames",
+      "positions": [
+        {
+          "id": "lucena",
+          "title": "The Lucena position: building a bridge",
+          "fen": "1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1",
+          "goal": "promote",
+          "par": 10,
+          "intro": "The most important winning position in rook endgames. Your king is stuck in front of its pawn. First drive the enemy king further away, then bring your rook to the fourth rank to shield your king from checks: building a bridge.",
+          "hints": ["Check the black king to push it one more file away.", "Then put your rook on the fourth rank, ready to block the checks."]
+        },
+        {
+          "id": "philidor",
+          "title": "The Philidor defence",
+          "fen": "4k3/1R6/r7/3KP3/8/8/8/8 b - - 0 1",
+          "goal": "draw in 20",
+          "par": 20,
+          "intro": "The key drawing method with rook against rook and pawn. Keep your rook on the sixth rank so White's king can't advance. When the pawn steps to the sixth, your rook goes to the back and checks from behind: the king has nowhere to hide.",
+          "hints": ["Keep the rook on the sixth rank while the pawn is on the fifth.", "When the pawn reaches the sixth, check from far behind."]
+        },
+        {
+          "id": "cut-off",
+          "title": "Cutting off the king",
+          "fen": "8/8/2k5/8/8/8/4PK2/3R4 w - - 0 1",
+          "goal": "promote",
+          "par": 15,
+          "intro": "A rook that cuts the enemy king off along a file keeps it away from your pawn. Behind that wall, your king and pawn advance together.",
+          "hints": ["Keep the rook on the d-file so the black king can't cross it.", "Advance king and pawn together; the king walks in front."]
+        }
+      ]
+    },
+    {
+      "id": "minor-queen",
+      "title": "Bishops, knights and queens",
+      "positions": [
+        {
+          "id": "wrong-bishop",
+          "title": "The wrong bishop",
+          "fen": "8/8/2k5/8/7P/8/3K4/5B2 b - - 0 1",
+          "goal": "draw in 15",
+          "par": 15,
+          "intro": "A rook pawn with a bishop that can't control the queening square is only a draw, if the defending king reaches the corner. White's bishop moves on light squares; h8 is dark. Run for the corner.",
+          "hints": ["Head for h8 by the shortest road.", "Once in the corner, shuffle between h8 and g8 (or h7): you can't be driven out."]
+        },
+        {
+          "id": "queen-vs-pawn",
+          "title": "Queen against a pawn on the seventh",
+          "fen": "K7/8/8/8/8/8/1Q4p1/5k2 w - - 0 1",
+          "goal": "mate",
+          "par": 26,
+          "intro": "A queen beats a knight's pawn on the seventh: check and pin until the enemy king has to stand in front of its own pawn, then bring your king one step closer. Repeat, and finally win the pawn.",
+          "hints": ["Check from a distance, or pin the pawn, until the king blocks its own pawn.", "Each time the king stands on the queening square, take a step with your king."]
+        },
+        {
+          "id": "queen-vs-bishop-pawn",
+          "title": "The stalemate trick",
+          "fen": "K7/8/8/8/8/8/2p3Q1/1k6 b - - 0 1",
+          "goal": "draw in 15",
+          "par": 15,
+          "intro": "A bishop's pawn on the seventh often draws against a queen when the attacking king is far away: going into the corner leaves the defender with no move, and taking the pawn would be stalemate.",
+          "hints": ["Remember the corner: if the queen takes your pawn there, it's stalemate.", "Stay next to your pawn; the corner is your friend."]
+        }
+      ]
+    }
+  ]
+}

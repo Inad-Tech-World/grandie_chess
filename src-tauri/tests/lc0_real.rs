@@ -112,6 +112,7 @@ mod full_game {
             time_control: Some(TimeControl { initial_ms: 300_000, increment_ms: 2_000 }),
             start_fen: None,
             allow_takebacks: false,
+            book: None,
         };
         let mut snap = manager.start(ctx, &Catalog::load(), setup).await.unwrap();
         let id = snap.session_id;

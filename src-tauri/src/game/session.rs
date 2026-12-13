@@ -44,6 +44,57 @@ pub struct PlaySetup {
     pub time_control: Option<TimeControl>,
     pub start_fen: Option<String>,
     pub allow_takebacks: bool,
+    /// An opening course to follow: while the game is in it, the opponent
+    /// picks its replies from it (by how often they are played) instead of
+    /// asking the engine, and the game tells when either side leaves it.
+    #[serde(default)]
+    pub book: Option<Vec<BookEntry>>,
+}
+
+/// The course's moves in one position.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BookEntry {
+    /// The position: the first four fields of its FEN.
+    pub key: String,
+    pub moves: Vec<BookMove>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BookMove {
+    pub uci: String,
+    pub san: String,
+    /// How often it is played (any scale).
+    pub weight: f64,
+}
+
+/// Where the game stands against the course it follows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BookState {
+    /// The current position is in the course.
+    pub in_book: bool,
+    /// The game left the course: who, with what, and what the course plays.
+    pub left: Option<BookLeave>,
+    /// The course's line ended at this ply (the game goes on freely).
+    pub ended_at: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BookLeave {
+    /// Half-moves played before the move that left the course.
+    pub ply: u32,
+    pub by_user: bool,
+    pub played: String,
+    /// The course's moves there.
+    pub course: Vec<String>,
+}
+
+/// A position's key in a book: board, turn, castling and en passant.
+pub fn book_key(fen: &str) -> String {
+    fen.split(' ').take(4).collect::<Vec<_>>().join(" ")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -82,6 +133,8 @@ pub struct PlaySnapshot {
     pub can_takeback: bool,
     pub can_offer_draw: bool,
     pub error: Option<String>,
+    /// Where the game stands against the course it follows, if any.
+    pub book: Option<BookState>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -139,6 +192,8 @@ pub struct PlaySession {
     closed: bool,
     /// Bumped on every emitted change; see [`PlaySnapshot::seq`].
     seq: u32,
+    /// The course followed, by position.
+    book: HashMap<String, Vec<BookMove>>,
 }
 
 type SessionRef = Arc<Mutex<PlaySession>>;
@@ -188,7 +243,56 @@ impl PlaySession {
                 && self.moves.iter().enumerate().any(|(i, _)| self.mover_of(i) == self.user_side),
             can_offer_draw: self.outcome.is_none() && self.last_draw_offer_ply.is_none_or(|p| self.moves.len() >= p + DRAW_OFFER_COOLDOWN),
             error: self.error.clone(),
+            book: self.book_state(),
         }
+    }
+
+    /// Follow the moves through the course: still in it, left (by whom), or
+    /// at the end of its line. Worked out from the moves, so take-backs need
+    /// no bookkeeping.
+    fn book_state(&self) -> Option<BookState> {
+        if self.book.is_empty() {
+            return None;
+        }
+        let mut fen = self.start_fen.clone();
+        for (i, m) in self.moves.iter().enumerate() {
+            let Some(entry) = self.book.get(&book_key(&fen)) else {
+                return Some(BookState { in_book: false, left: None, ended_at: Some(i as u32) });
+            };
+            if !entry.iter().any(|b| b.uci == m.uci) {
+                let left = BookLeave {
+                    ply: i as u32,
+                    by_user: self.mover_of(i) == self.user_side,
+                    played: m.san.clone(),
+                    course: entry.iter().map(|b| b.san.clone()).collect(),
+                };
+                return Some(BookState { in_book: false, left: Some(left), ended_at: None });
+            }
+            fen = m.fen.clone();
+        }
+        let here = self.book.contains_key(&book_key(&fen));
+        Some(BookState { in_book: here, left: None, ended_at: (!here).then_some(self.moves.len() as u32) })
+    }
+
+    /// The course's reply in the current position, picked by how often each
+    /// is played, while the game is still in the course.
+    fn book_reply(&self) -> Option<String> {
+        if !self.book_state().is_some_and(|b| b.in_book) {
+            return None;
+        }
+        let moves = self.book.get(&book_key(&fen_of(&self.pos)))?;
+        let total: f64 = moves.iter().map(|m| m.weight.max(0.0)).sum();
+        if total <= 0.0 {
+            return moves.first().map(|m| m.uci.clone());
+        }
+        let mut pick = rand::random_range(0.0..total);
+        for m in moves {
+            pick -= m.weight.max(0.0);
+            if pick < 0.0 {
+                return Some(m.uci.clone());
+            }
+        }
+        moves.last().map(|m| m.uci.clone())
     }
 
     fn emit(&mut self) {
@@ -468,6 +572,7 @@ impl PlayManager {
             error: None,
             closed: false,
             seq: 0,
+            book: setup.book.iter().flatten().map(|e| (book_key(&e.key), e.moves.clone())).collect(),
             setup,
         };
         let snapshot = session.snapshot();
@@ -649,6 +754,26 @@ fn spawn_engine_move(session: SessionRef) {
 }
 
 async fn engine_move(session: &SessionRef) -> Result<()> {
+    // In the course: its reply, after a human pause.
+    let book = {
+        let s = session.lock().await;
+        if s.outcome.is_some() || s.is_users_turn() || s.closed {
+            return Ok(());
+        }
+        s.book_reply().map(|uci| (uci, s.generation, s.human_delay(Instant::now())))
+    };
+    if let Some((uci, generation, delay)) = book {
+        if let Some(delay) = delay {
+            tokio::time::sleep(delay).await;
+        }
+        let mut s = session.lock().await;
+        if s.generation != generation || s.outcome.is_some() || s.closed || s.is_users_turn() {
+            return Ok(());
+        }
+        s.apply_move(&uci, Instant::now())?;
+        s.emit();
+        return Ok(());
+    }
     let (engine, generation, position, go, delay, timeout) = {
         let mut s = session.lock().await;
         if s.outcome.is_some() || s.is_users_turn() || s.closed {

@@ -425,6 +425,7 @@ pub fn explain_move_script(
         },
         allowed_moves: allowed,
         student: student_note(student, players),
+        teaching: false,
     };
     Ok((script, nctx))
 }
@@ -547,6 +548,7 @@ pub fn explain_line_script(
         facts: serde_json::json!({ "line": f, "evalForSideToMove": white_win.map(|w| eval_words(if mover == Color::White { w } else { 100.0 - w })) }),
         allowed_moves: f.san.clone(),
         student: String::new(),
+        teaching: false,
     };
     Ok((script, nctx))
 }

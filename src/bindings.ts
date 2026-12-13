@@ -7,6 +7,74 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
+	studyCatalog: () => __TAURI_INVOKE<CatalogOpening[]>("study_catalog"),
+	studyCourses: () => typedError<CourseInfo[], ErrorPayload>(__TAURI_INVOKE("study_courses")),
+	/**
+	 *  Build a course (once; an existing course for the opening and side is
+	 *  returned as it is). Either a catalogue opening, or the user's own line
+	 *  (`moves` in UCI from the initial position, with `side`). Progress comes
+	 *  as [`StudyProgress`] events for `job`.
+	 */
+	studyCourseBuild: (openingId: string | null, moves: string[] | null, side: "white" | "black" | null, job: string) => typedError<number, ErrorPayload>(__TAURI_INVOKE("study_course_build", { openingId, moves, side, job })),
+	/**
+	 *  Build a course again from its opening (new statistics, a newer way of
+	 *  building). Lessons learned and test cards are kept.
+	 */
+	studyCourseRebuild: (id: number, job: string) => typedError<null, ErrorPayload>(__TAURI_INVOKE("study_course_rebuild", { id, job })),
+	studyCourseDelete: (id: number) => typedError<null, ErrorPayload>(__TAURI_INVOKE("study_course_delete", { id })),
+	studyCourse: (id: number) => typedError<CourseView, ErrorPayload>(__TAURI_INVOKE("study_course", { id })),
+	/**  A lesson with its words (rewritten by the coach when AI is on). */
+	studyLesson: (courseId: number, index: number) => typedError<LessonScript, ErrorPayload>(__TAURI_INVOKE("study_lesson", { courseId, index })),
+	/**
+	 *  The lesson was gone through: it counts as learned, and its positions
+	 *  join the test. Returns how many test positions were added.
+	 */
+	studyLessonDone: (courseId: number, index: number, mistakes: number) => typedError<number, ErrorPayload>(__TAURI_INVOKE("study_lesson_done", { courseId, index, mistakes })),
+	/**
+	 *  A move in a lesson that isn't the course's: is it playable, or does it
+	 *  fail (then the coach shows why, and the course's line instead)?
+	 */
+	studyCheckMove: (fen: string, played: string, lastMove: string | null, courseLine: string[]) => typedError<StudyMoveCheck, ErrorPayload>(__TAURI_INVOKE("study_check_move", { fen, played, lastMove, courseLine })),
+	studyDue: (courseId: number | null, limit: number, newLimit: number) => typedError<StudyCard[], ErrorPayload>(__TAURI_INVOKE("study_due", { courseId, limit, newLimit })),
+	studyGrade: (courseId: number, key: string, grade: Grade) => typedError<CardState, ErrorPayload>(__TAURI_INVOKE("study_grade", { courseId, key, grade })),
+	/**  The course as an opening book for "play it out" (`PlaySetup.book`). */
+	studyBook: (courseId: number) => typedError<BookEntry[], ErrorPayload>(__TAURI_INVOKE("study_book", { courseId })),
+	studyEndgames: () => __TAURI_INVOKE<EndgameSection[]>("study_endgames"),
+	/**
+	 *  The learner's move in a practice position: judged, answered, and the
+	 *  goal checked. A mistake comes with the coach's demonstration.
+	 */
+	studyPracticeMove: (request: PracticeRequest) => typedError<PracticeStep, ErrorPayload>(__TAURI_INVOKE("study_practice_move", { request })),
+	studyPracticeHint: (fen: string) => typedError<{
+	uci: string,
+	san: string,
+} | null, ErrorPayload>(__TAURI_INVOKE("study_practice_hint", { fen })),
+	studyRecord: (result: StudyResult) => typedError<null, ErrorPayload>(__TAURI_INVOKE("study_record", { result })),
+	studyResults: (kind: string) => typedError<StudyResult[], ErrorPayload>(__TAURI_INVOKE("study_results", { kind })),
+	studyTacticThemes: () => typedError<TacticThemeView[], ErrorPayload>(__TAURI_INVOKE("study_tactic_themes")),
+	/**
+	 *  A puzzle for a tactics lesson: a theme near the learner's puzzle rating,
+	 *  optionally from games in an opening (one of its Lichess tags).
+	 */
+	studyTacticPuzzle: (theme: string | null, openingTags: string[] | null) => typedError<{
+	id: string,
+	/**  Position before the opponent's first move. */
+	fen: string,
+	/**  Solution in UCI; the first move is the opponent's, then the user's, alternating. */
+	moves: string[],
+	rating: number,
+	deviation: number,
+	popularity: number,
+	plays: number,
+	themes: string[],
+	gameUrl: string | null,
+	opening: string | null,
+} | null, ErrorPayload>(__TAURI_INVOKE("study_tactic_puzzle", { theme, openingTags })),
+	/**  The coach demonstrates a theme on a puzzle. */
+	studyTacticDemo: (puzzleId: string, theme: string) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("study_tactic_demo", { puzzleId, theme })),
+	/**  Import a public Lichess study by its link; returns the new courses. */
+	studyImport: (url: string) => typedError<number[], ErrorPayload>(__TAURI_INVOKE("study_import", { url })),
+	studyOverview: () => typedError<StudyOverview, ErrorPayload>(__TAURI_INVOKE("study_overview")),
 	appInfo: () => __TAURI_INVOKE<AppInfo>("app_info"),
 	/**
 	 *  An error in the UI (a screen that failed to draw, an unhandled promise),
@@ -308,6 +376,7 @@ export const events = {
 	playUpdate: makeEvent<PlayUpdate>("play-update"),
 	reviewProgress: makeEvent<ReviewProgress>("review-progress"),
 	settingsChanged: makeEvent<SettingsChanged>("settings-changed"),
+	studyProgress: makeEvent<StudyProgress>("study-progress"),
 	voiceLevel: makeEvent<VoiceLevel>("voice-level"),
 };
 
@@ -384,6 +453,16 @@ export type AiUsageSummary = {
 	 *  cost aren't included.
 	 */
 	cost: number | null,
+};
+
+export type Alternative = {
+	uci: string,
+	san: string,
+	share: number | null,
+	/**  The lesson that teaches it, when the course does. */
+	lesson: number | null,
+	/**  What a study's author says about it. */
+	comment?: string | null,
 };
 
 /**  New lines from a live-analysis engine. */
@@ -503,6 +582,13 @@ export type BookDetail = {
 	chapters: ChapterInfo[],
 };
 
+/**  The course's moves in one position. */
+export type BookEntry = {
+	/**  The position: the first four fields of its FEN. */
+	key: string,
+	moves: BookMove[],
+};
+
 export type BookFormat = "pdf" | "epub" | "pgn";
 
 /**
@@ -512,6 +598,22 @@ export type BookFormat = "pdf" | "epub" | "pgn";
 export type BookGame = {
 	title: string | null,
 	tree: GameTree,
+};
+
+export type BookLeave = {
+	/**  Half-moves played before the move that left the course. */
+	ply: number,
+	byUser: boolean,
+	played: string,
+	/**  The course's moves there. */
+	course: string[],
+};
+
+export type BookMove = {
+	uci: string,
+	san: string,
+	/**  How often it is played (any scale). */
+	weight: number | null,
 };
 
 /**
@@ -546,6 +648,16 @@ export type BookOutline_Serialize = {
 	cover: string | null,
 };
 
+/**  Where the game stands against the course it follows. */
+export type BookState = {
+	/**  The current position is in the course. */
+	inBook: boolean,
+	/**  The game left the course: who, with what, and what the course plays. */
+	left: BookLeave | null,
+	/**  The course's line ended at this ply (the game goes on freely). */
+	endedAt: number | null,
+};
+
 /**  A card's scheduling state, as stored in the database (times in unix seconds). */
 export type CardState = {
 	due: number | null,
@@ -558,6 +670,22 @@ export type CardState = {
 	/**  0 new, 1 learning, 2 review, 3 relearning. */
 	state: number,
 	lastReview: number | null,
+};
+
+export type CatalogOpening = {
+	id: string,
+	group: string,
+	/**  The side the learner plays. */
+	side: Side,
+	name: string,
+	/**  SAN moves from the initial position to the course's start. */
+	moves: string,
+	/**
+	 *  Moves the learner prefers whenever they're legal and sound (system
+	 *  openings such as the London).
+	 */
+	plan?: string[],
+	summary: string,
 };
 
 /**  A chapter ready for the reader. */
@@ -607,6 +735,20 @@ export type ChatTurn = {
 	from: string,
 	text: string,
 };
+
+/**  Why the learner's move is the course's. */
+export type Choice = 
+/**  The opening's own plan (system openings). */
+"plan" | 
+/**  The move strong players choose most today. */
+"masters" | 
+/**
+ *  The most common good move at the learner's level (deep positions with
+ *  few master games).
+ */
+"club" | 
+/**  The engine's move (when the popular moves aren't sound). */
+"engine";
 
 export type ClockState = {
 	whiteMs: number | null,
@@ -728,6 +870,88 @@ export type ColorStats = {
 	score: number | null,
 };
 
+export type Course = {
+	version: number,
+	name: string,
+	openingId: string | null,
+	side: Side,
+	/**  From the initial position: the opening's moves, then the course. */
+	tree: GameTree,
+	/**  The node where the course starts (after the opening's moves). */
+	start: number,
+	moves: CourseMove[],
+	lessons: Lesson[],
+	ratings: number[],
+	since: number,
+	builtAt: number,
+	/**
+	 *  Positions to play out towards a goal (imported studies' practice
+	 *  chapters).
+	 */
+	practice?: PracticePosition[],
+	/**  Where an imported course came from. */
+	sourceUrl?: string | null,
+};
+
+/**  A course in the library list. */
+export type CourseInfo = {
+	id: number,
+	openingId: string | null,
+	name: string,
+	side: Side,
+	source: string,
+	lessons: number,
+	learned: number,
+	/**  Test positions due now, and not yet seen. */
+	due: number,
+	newCards: number,
+	createdAt: number,
+	openedAt: number | null,
+};
+
+/**  A move of the course with what is known about it. */
+export type CourseMove = {
+	/**  Its node in the course's tree. */
+	node: number,
+	uci: string,
+	san: string,
+	byLearner: boolean,
+	/**  Share of the games at the learner's level with this move (0..1). */
+	clubShare: number | null,
+	/**  Games at the learner's level in the position before the move. */
+	clubGames: number,
+	/**  Share of today's master games with this move (0..1). */
+	mastersShare: number | null,
+	mastersGames: number,
+	/**  The engine's view of the position after the move: White's win %. */
+	whiteWin: number | null,
+	/**  Why the learner plays it (learner's moves only). */
+	choice: Choice | null,
+	/**
+	 *  Other moves played here that the course doesn't follow: the
+	 *  opponent's rarer replies, or masters' other choices for the learner.
+	 */
+	others: OtherMove[],
+	/**  What a study's author says after the move (imported studies). */
+	comment?: string | null,
+};
+
+/**  A course with everything its page shows. */
+export type CourseView = {
+	id: number,
+	source: string,
+	course: Course,
+	lessons: LessonState[],
+	drill: DrillStats,
+	/**  Lichess puzzle opening tags for "tactics from this opening". */
+	openingTags: string[],
+	/**
+	 *  Positions to play on from: the ends of the lessons' lines, and an
+	 *  imported study's practice chapters.
+	 */
+	positions: PracticePosition[],
+};
+
 /**  How a cue changes the board. */
 export type CueKind = 
 /**  Play a move, animated. */
@@ -775,7 +999,33 @@ export type DrillItem = {
 	isNew: boolean,
 };
 
+export type DrillStats = {
+	cards: number,
+	dueNow: number,
+	newCards: number,
+	/**  When the next card falls due (unix seconds), if none is due now. */
+	nextDue: number | null,
+};
+
 export type EndReason = "checkmate" | "stalemate" | "insufficientMaterial" | "threefoldRepetition" | "fiftyMoveRule" | "timeout" | "timeoutVsInsufficientMaterial" | "resignation" | "agreement" | "aborted";
+
+export type EndgamePosition = {
+	id: string,
+	title: string,
+	fen: string,
+	/**  The goal as written ("mate", "draw in 20", "promote"). */
+	goal: string,
+	/**  A fair number of moves for the goal: within it earns a star. */
+	par: number,
+	intro: string,
+	hints: string[],
+};
+
+export type EndgameSection = {
+	id: string,
+	title: string,
+	positions: EndgamePosition[],
+};
 
 export type EngineConfig = {
 	id: string,
@@ -964,6 +1214,8 @@ export type GameTree = {
 	nodes: TreeNode[],
 };
 
+export type GoalStatus = { state: "ongoing" } | { state: "success"; message: string } | { state: "failure"; message: string };
+
 /**  How the user did on a card. */
 export type Grade = 
 /**  Wrong move. */
@@ -986,6 +1238,11 @@ export type GuessResult = {
 };
 
 export type GuessVerdict = "exact" | "alsoGood" | "miss";
+
+export type HintMove = {
+	uci: string,
+	san: string,
+};
 
 /**  Progress of a database import. */
 export type ImportProgress = {
@@ -1021,6 +1278,62 @@ export type LegendGame = {
 	game: GameRow,
 	title: string,
 	why: string,
+};
+
+export type Lesson = {
+	title: string,
+	/**  The course's nodes from its start (not included) to the line's end. */
+	path: number[],
+	/**  Share of the learner's games in the opening that follow this line. */
+	reach: number | null,
+};
+
+export type LessonScript = {
+	courseId: number,
+	index: number,
+	/**  How many lessons the course has. */
+	lessons: number,
+	title: string,
+	side: Side,
+	/**  The course's start, after the opening's moves. */
+	startFen: string,
+	startLastMove: string | null,
+	/**  The opening's moves leading to the start, in SAN. */
+	openingMoves: string[],
+	intro: string,
+	steps: LessonStep[],
+	outro: string,
+	aiNarrated: boolean,
+	notice: string | null,
+};
+
+export type LessonState = {
+	idx: number,
+	learnedAt: number | null,
+	bestMistakes: number | null,
+};
+
+export type LessonStep = {
+	node: number,
+	fenBefore: string,
+	lastMoveBefore: string | null,
+	uci: string,
+	san: string,
+	/**  The learner plays this move: the lesson waits for it. */
+	byLearner: boolean,
+	/**  Learned in an earlier lesson: played quickly, without a question. */
+	known: boolean,
+	/**  Said before the move (on the learner's turn: the question). */
+	before: string | null,
+	/**  Said after the move. */
+	after: string,
+	/**
+	 *  Other course moves here (taught in other lessons) and other moves
+	 *  strong players choose.
+	 */
+	alternatives: Alternative[],
+	/**  For the learner's move: a hint in words. */
+	hint: string | null,
 };
 
 export type LevelResult = {
@@ -1237,6 +1550,15 @@ export type OptionValue = {
 	value: string,
 };
 
+export type OtherMove = {
+	uci: string,
+	san: string,
+	/**  Share of the games (0..1). */
+	share: number | null,
+	/**  What a study's author says about it (why it's wrong, usually). */
+	comment?: string | null,
+};
+
 /**  A picture cut from a PDF page for one of its figures. */
 export type PageImage = {
 	page: number,
@@ -1322,6 +1644,12 @@ export type PlaySetup = {
 	timeControl: TimeControl | null,
 	startFen: string | null,
 	allowTakebacks: boolean,
+	/**
+	 *  An opening course to follow: while the game is in it, the opponent
+	 *  picks its replies from it (by how often they are played) instead of
+	 *  asking the engine, and the game tells when either side leaves it.
+	 */
+	book?: BookEntry[] | null,
 };
 
 export type PlaySnapshot = {
@@ -1347,6 +1675,8 @@ export type PlaySnapshot = {
 	canTakeback: boolean,
 	canOfferDraw: boolean,
 	error: string | null,
+	/**  Where the game stands against the course it follows, if any. */
+	book: BookState | null,
 };
 
 /**  The state of a game against the engine changed. */
@@ -1427,6 +1757,49 @@ export type PositionQuery = {
 	 */
 	fen: string,
 	exact: boolean,
+};
+
+/**  A position to play out towards a goal. */
+export type PracticePosition = {
+	title: string,
+	fen: string,
+	/**  As written ("mate in 2", "draw in 20", "equalize in 10"). */
+	goal: string,
+	side: Side,
+	intro: string | null,
+};
+
+export type PracticeReply = {
+	uci: string,
+	san: string,
+	fen: string,
+};
+
+export type PracticeRequest = {
+	/**  The position before the learner's move. */
+	fen: string,
+	played: string,
+	goal: string,
+	/**  The learner's moves before this one. */
+	movesBefore: number,
+	/**  The positions so far, as FENs, for repetitions. */
+	history: string[],
+};
+
+export type PracticeStep = {
+	class: MoveClass,
+	bestSan: string | null,
+	san: string,
+	/**  The position after the learner's move. */
+	fenAfter: string,
+	/**  The other side's answer, unless the game is over. */
+	reply: PracticeReply | null,
+	moves: number,
+	status: GoalStatus,
+	/**  "tablebase" or "engine". */
+	judgedBy: string,
+	/**  The coach's demonstration of a mistake (filled in by the command). */
+	script: CoachScript | null,
 };
 
 export type ProgressSummary = {
@@ -1721,6 +2094,60 @@ export type Span = { type: "text"; text: string } |
  */
 export type Student = "mover" | "white" | "black" | "nobody";
 
+export type StudyCard = {
+	courseId: number,
+	key: string,
+	fen: string,
+	/**  UCI moves from the initial position to the card's position. */
+	line: string[],
+	expected: ExpectedMove[],
+	lesson: number,
+	isNew: boolean,
+};
+
+export type StudyMoveCheck = {
+	class: MoveClass,
+	/**  Not an error: playable, though not the course's move. */
+	playable: boolean,
+	/**  The coach shows why it fails, and the course's move instead. */
+	script: CoachScript | null,
+};
+
+export type StudyOverview = {
+	courses: CourseInfo[],
+	drill: DrillStats,
+	endgamesTotal: number,
+	endgamesSolved: number,
+	endgameStars: number,
+	positions: Tally,
+	/**  Themes tried, weakest first. */
+	themes: ThemeStat[],
+};
+
+/**
+ *  Progress of building a Study course: positions looked up so far
+ *  (`done` is u32::MAX when finished).
+ */
+export type StudyProgress = {
+	job: string,
+	done: number,
+	note: string,
+};
+
+/**
+ *  One finished practice: an endgame, a typical position, a tactics lesson
+ *  or a played-out game.
+ */
+export type StudyResult = {
+	kind: string,
+	item: string,
+	success: boolean,
+	stars: number | null,
+	moves: number | null,
+	hints: number | null,
+	at: number,
+};
+
 /**  Measured by the coach's engine over a sample of games. */
 export type StyleMetrics = {
 	gamesAnalysed: number,
@@ -1738,9 +2165,37 @@ export type StyleMetrics = {
 	engine: string,
 };
 
+export type TacticTheme = {
+	/**  The Lichess puzzle theme. */
+	id: string,
+	title: string,
+	description: string,
+	track: Track,
+};
+
+export type TacticThemeView = {
+	theme: TacticTheme,
+	/**  Puzzles with this theme in the database. */
+	available: number,
+	attempts: number,
+	solved: number,
+};
+
+/**  How many results of a kind were recorded, and how many succeeded. */
+export type Tally = {
+	tries: number,
+	successes: number,
+};
+
 export type ThemeCount = {
 	theme: string,
 	count: number,
+};
+
+export type ThemeStat = {
+	theme: string,
+	attempts: number,
+	solved: number,
 };
 
 export type TimeControl = {
@@ -1757,6 +2212,8 @@ export type Totals = {
 	puzzlesAttempted: number,
 	puzzlesSolved: number,
 };
+
+export type Track = "middlegame" | "endgame";
 
 export type TreeNode = {
 	id: number,
