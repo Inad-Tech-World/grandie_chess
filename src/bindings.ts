@@ -103,7 +103,10 @@ export const commands = {
 	/**  Play an engine line on the board and explain where it leads. */
 	coachExplainLine: (fen: string, lastMove: string | null, line: string[], whiteWin: number | null, coachId: string | null) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("coach_explain_line", { fen, lastMove, line, whiteWin, coachId })),
 	/**  Walk through a reviewed game's key moments, demonstrating each. */
-	coachWalkGame: (review: ReviewResult, moves: string[], plies: number[] | null, coachId: string | null) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("coach_walk_game", { review, moves, plies, coachId })),
+	coachWalkGame: (review: ReviewResult, moves: string[], plies: number[] | null, coachId: string | null, student: "mover" | "white" | "black" | "nobody" | null, players: {
+	white: string | null,
+	black: string | null,
+} | null) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("coach_walk_game", { review, moves, plies, coachId, student, players })),
 	/**
 	 *  Ask the coach about the position. The answer streams as [`CoachEvent`]s
 	 *  (text, tool use, and lines to show on the board); the full text is also
@@ -819,6 +822,9 @@ export type ExplainMoveRequest = {
 	returnFen: string | null,
 	returnLastMove: string | null,
 	coachId: string | null,
+	/**  Who the user is: by default the one who made the move. */
+	student?: Student,
+	players?: Players | null,
 };
 
 export type ExplorerFilter = {
@@ -1381,6 +1387,12 @@ export type PlayerStats = {
 	report: string | null,
 };
 
+/**  The players' names, when the game has them. */
+export type Players = {
+	white: string | null,
+	black: string | null,
+};
+
 /**  Engine verdict on one position, White's point of view. */
 export type PositionEval = {
 	ply: number,
@@ -1701,6 +1713,13 @@ export type Span = { type: "text"; text: string } |
 { type: "mention"; text: string; fen: string; uci: string } | 
 /**  Written like a move, but it fits no position the text has reached. */
 { type: "unplaced"; text: string };
+
+/**
+ *  Who the user is in the moves being explained, so that "you" is always
+ *  the user: their own move in a puzzle, a game in progress or training
+ *  (`Mover`), one side of a reviewed game, or nobody (someone else's game).
+ */
+export type Student = "mover" | "white" | "black" | "nobody";
 
 /**  Measured by the coach's engine over a sample of games. */
 export type StyleMetrics = {

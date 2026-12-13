@@ -120,6 +120,9 @@ pub struct ChatRequest {
     /// e.g. a JSON schema for structured output.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_format: Option<Value>,
+    /// The model's thinking before it answers, e.g. `{"enabled": false}`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<Value>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub stream: bool,
 }
@@ -393,12 +396,11 @@ impl OpenRouter {
             .ok_or_else(|| Error::Ai("no transcript in the answer".into()))
     }
 
-    /// Text to speech as MP3 bytes.
-    pub async fn speech(&self, text: &str, model: &str, voice: &str, speed: Option<f64>) -> Result<Vec<u8>> {
-        let mut body = serde_json::json!({ "model": model, "input": text, "voice": voice, "response_format": "mp3" });
-        if let Some(s) = speed.filter(|s| (s - 1.0).abs() > 0.01) {
-            body["speed"] = serde_json::json!(s);
-        }
+    /// Text to speech as MP3 bytes, at the voice's own speed: some voices
+    /// refuse a speed ("speed is not supported by voxtral-mini-tts-3-0"), so
+    /// the app plays the audio faster or slower instead.
+    pub async fn speech(&self, text: &str, model: &str, voice: &str) -> Result<Vec<u8>> {
+        let body = serde_json::json!({ "model": model, "input": text, "voice": voice, "response_format": "mp3" });
         let response = self.post("/audio/speech").timeout(REQUEST_TIMEOUT).json(&body).send().await?;
         Ok(self.check(response).await?.bytes().await?.to_vec())
     }

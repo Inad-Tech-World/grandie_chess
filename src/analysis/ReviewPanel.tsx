@@ -10,6 +10,8 @@ interface ReviewPanelProps {
   progress: { done: number; total: number } | null;
   whiteName: string;
   blackName: string;
+  /** The side the user played, when known: their moments say "You". */
+  userSide?: "white" | "black" | null;
   /** Review of the move leading to the current position, if any. */
   currentMove: MoveReview | null;
   onStart: (depth: ReviewDepth) => void;
@@ -101,6 +103,8 @@ export function ReviewPanel(props: ReviewPanelProps) {
 
   const keyMoves = review.keyMoments.map((ply) => review.moves[ply - 1]).filter((m): m is MoveReview => !!m);
   const label = (m: MoveReview) => moveLabel(review.startFen, m.ply, m.san);
+  /** Whose move a key moment was, when the user's side is known. */
+  const whose = (m: MoveReview) => (!props.userSide ? null : m.side === props.userSide ? "You" : m.side === "white" ? props.whiteName : props.blackName);
 
   return (
     <Stack gap={10}>
@@ -200,6 +204,11 @@ export function ReviewPanel(props: ReviewPanelProps) {
               <Text size="sm" fw={500}>
                 {label(m)}
               </Text>
+              {whose(m) && (
+                <Text size="xs" fw={600} c={whose(m) === "You" ? "teal" : "dimmed"} className="moment-who">
+                  {whose(m)}
+                </Text>
+              )}
               <Text size="xs" c="dimmed">
                 {momentNote(m)}
                 {m.bestSan && m.class !== "brilliant" ? ` · ${m.bestSan} was better` : ""}

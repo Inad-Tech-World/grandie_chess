@@ -18,7 +18,7 @@ export interface TestVoiceOptions {
 export async function speakSample(opts: TestVoiceOptions, text = SAMPLE_SENTENCE): Promise<void> {
   if (opts.output === "off") return;
   if (opts.output === "system") return speakSystem(text, opts.systemVoice, opts.rate);
-  return speakCloud(text);
+  return speakCloud(text, opts.rate);
 }
 
 function speakSystem(text: string, voiceName: string | null, rate: number): Promise<void> {
@@ -54,11 +54,13 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-async function speakCloud(text: string): Promise<void> {
+async function speakCloud(text: string, rate: number): Promise<void> {
   const b64 = await unwrap(commands.voiceSpeak(text));
-  if (!b64) throw new Error("The cloud voice returned no audio.");
+  if (!b64) throw new Error("The natural voice returned no audio.");
   const url = URL.createObjectURL(new Blob([base64ToBytes(b64)], { type: "audio/mpeg" }));
   const audio = new Audio(url);
+  // The voice speaks at its own speed; the chosen speed is applied here.
+  audio.playbackRate = Math.min(2, Math.max(0.5, rate || 1));
   try {
     await new Promise<void>((resolve, reject) => {
       audio.onended = () => resolve();

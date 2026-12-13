@@ -9,9 +9,9 @@ import { EvalGraph } from "../analysis/EvalGraph";
 import { ReviewPanel } from "../analysis/ReviewPanel";
 import { MoveContextMenu } from "../analysis/MoveContextMenu";
 import { useLiveEngines } from "../analysis/useLiveEngines";
-import { useReviewFlow } from "../analysis/useReviewFlow";
+import { userSideOf, useReviewFlow } from "../analysis/useReviewFlow";
 import { useRetry } from "../analysis/useRetry";
-import { commands, errorKind, notifyError, type AnalysisLine, type CoachScript, type ErrorPayload, type MoveReview, type OpeningName, type VoiceCommand } from "../lib/api";
+import { commands, errorKind, notifyError, type AnalysisLine, type CoachScript, type ErrorPayload, type MoveReview, type OpeningName, type Players, type Student, type VoiceCommand } from "../lib/api";
 import { applyMove as applyRustMove } from "../lib/applyMove";
 import { addApplied, deleteFrom, header, lastOfLine, promoteToMainline, survivorAfterDelete, toggleNag, uciPath, updateNode } from "../lib/tree";
 import { CLASS_STYLE } from "../lib/score";
@@ -164,6 +164,13 @@ export function AnalysisScreen({ analysisId, tabId }: { analysisId: string; tabI
   }
 
   // ---- the coach ----
+  /** Which side the user played (so "you" is always the user), and the
+   *  players' names. Unknown: the coach speaks of White and Black. */
+  function whoIsWho(): { student: Student; players: Players } {
+    const tree = doc!.tree;
+    return { student: userSideOf(tree) ?? "nobody", players: { white: header(tree, "White") ?? null, black: header(tree, "Black") ?? null } };
+  }
+
   async function coachRun(label: string, load: () => Promise<{ status: "ok"; data: CoachScript } | { status: "error"; error: ErrorPayload }>) {
     const coach = useCoach.getState();
     stopRetry();
@@ -190,6 +197,7 @@ export function AnalysisScreen({ analysisId, tabId }: { analysisId: string; tabI
         returnFen: doc!.tree.nodes[doc!.current].fen === after.fen ? after.fen : doc!.tree.nodes[doc!.current].fen,
         returnLastMove: doc!.tree.nodes[doc!.current].uci,
         coachId: null,
+        ...whoIsWho(),
       }),
     );
   }
@@ -197,7 +205,8 @@ export function AnalysisScreen({ analysisId, tabId }: { analysisId: string; tabI
   function walkGame() {
     if (!doc?.review) return;
     const ucis = review.main.map((i) => doc.tree.nodes[i].uci ?? "");
-    void coachRun("Preparing the key moments…", () => commands.coachWalkGame(doc.review!, ucis, null, null));
+    const { student, players } = whoIsWho();
+    void coachRun("Preparing the key moments…", () => commands.coachWalkGame(doc.review!, ucis, null, null, student, players));
   }
 
   function explainLine(line: AnalysisLine) {
@@ -212,7 +221,16 @@ export function AnalysisScreen({ analysisId, tabId }: { analysisId: string; tabI
     if (currentReviewMove) return explainMove(currentReviewMove);
     const before = doc!.tree.nodes[parent];
     void coachRun("Checking the move with the engine…", () =>
-      commands.coachExplainMove({ fenBefore: before.fen, lastMoveBefore: before.uci, played: node.uci!, known: null, returnFen: node.fen, returnLastMove: node.uci, coachId: null }),
+      commands.coachExplainMove({
+        fenBefore: before.fen,
+        lastMoveBefore: before.uci,
+        played: node.uci!,
+        known: null,
+        returnFen: node.fen,
+        returnLastMove: node.uci,
+        coachId: null,
+        ...whoIsWho(),
+      }),
     );
   }
 
@@ -268,6 +286,7 @@ export function AnalysisScreen({ analysisId, tabId }: { analysisId: string; tabI
   const currentReview = r ? null : review.reviewOfNode(doc.current);
   const white = header(doc.tree, "White");
   const black = header(doc.tree, "Black");
+  const userSide = userSideOf(doc.tree);
   const progress = review.progress;
 
   return (
@@ -340,7 +359,7 @@ export function AnalysisScreen({ analysisId, tabId }: { analysisId: string; tabI
           context={() => ({
             fen: node.fen,
             recentMoves: review.main.slice(0, Math.max(0, (review.currentPly ?? 0))).slice(-10).map((i) => doc.tree.nodes[i].san ?? ""),
-            game: white || black ? `${white ?? "?"} vs ${black ?? "?"}` : null,
+            game: white || black ? `${white ?? "?"} vs ${black ?? "?"}${userSide ? ` (the student played ${userSide === "white" ? "White" : "Black"})` : ""}` : null,
             player: null,
           })}
           onVoiceMove={(uci) => void move(uci)}
@@ -373,6 +392,7 @@ export function AnalysisScreen({ analysisId, tabId }: { analysisId: string; tabI
               progress={progress}
               whiteName={white ?? "White"}
               blackName={black ?? "Black"}
+              userSide={userSide}
               currentMove={currentReview}
               onStart={(depth) => void review.startReview(depth)}
               onCancel={review.cancelReview}

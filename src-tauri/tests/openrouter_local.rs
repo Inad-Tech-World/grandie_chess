@@ -92,14 +92,15 @@ async fn chat_transcribe_and_speech() {
     assert_eq!(done.text(), r#"{"lines":[]}"#);
     assert_eq!(done.usage.cost, Some(0.0001));
     assert_eq!(c.transcribe(b"RIFF....", "openai/gpt-4o-mini-transcribe", Some("chess"), Some("en")).await.unwrap(), "knight f3");
-    assert_eq!(c.speech("Nf3", "mistralai/voxtral-mini-tts-3-0", "en_paul_confident", Some(1.0)).await.unwrap(), b"ID3fakeaudio");
+    assert_eq!(c.speech("Nf3", "mistralai/voxtral-mini-tts-3-0", "en_paul_confident").await.unwrap(), b"ID3fakeaudio");
     let reqs = seen.lock().unwrap().clone();
     assert!(
         reqs[1].starts_with("POST /audio/transcriptions")
             && reqs[1].contains(r#""format":"wav""#)
             && reqs[1].contains(r#""language":"en""#)
     );
-    assert!(reqs[2].starts_with("POST /audio/speech") && reqs[2].contains(r#""response_format":"mp3""#));
+    // No speed: some voices refuse it; the app plays the audio at the chosen speed.
+    assert!(reqs[2].starts_with("POST /audio/speech") && reqs[2].contains(r#""response_format":"mp3""#) && !reqs[2].contains("speed"));
 }
 
 #[tokio::test]

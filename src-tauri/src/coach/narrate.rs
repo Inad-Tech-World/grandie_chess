@@ -27,7 +27,8 @@ pub struct NarrationContext {
     /// Every SAN move the script shows or mentions; the only moves the
     /// narration may name.
     pub allowed_moves: Vec<String>,
-    /// About the student, e.g. "a club player (puzzle rating about 1500)".
+    /// About the student: which side "you" is ("The student played Black in
+    /// this game; Maia 2200 played White…"), or that it isn't their game.
     pub student: String,
 }
 
@@ -55,7 +56,9 @@ pub fn system_prompt(coach: &CoachDef, settings: &CoachSettings) -> String {
         "{persona}\n\nYou are narrating a demonstration on a chess board: the student watches the pieces move while you speak. \
          Write in {lang}, as you would say it aloud: warm, direct, no markdown, no lists, no move numbers unless natural. \
          Use {rule}. Name moves in standard algebraic notation (e.g. Nf3, exd5, O-O). \
-         Only name moves from the allowedMoves list, and only state facts given to you; never invent tactics or evaluations.",
+         Only name moves from the allowedMoves list, and only state facts given to you; never invent tactics or evaluations. \
+         The context's student field says whose side \"you\" is: keep the draft's people as they are, and never call the \
+         other side's moves or position the student's.",
         persona = coach.persona,
         lang = settings.language,
         rule = verbosity_rule(settings.verbosity),
@@ -81,6 +84,12 @@ fn schema() -> Value {
     })
 }
 
+/// Tokens allowed for rewriting `lines` lines: about 90 a line, with room
+/// to spare.
+fn narration_tokens(lines: usize) -> u32 {
+    (400 + 90 * lines as u32).clamp(1200, 6000)
+}
+
 /// Ask the model to rewrite every spoken line. Returns the usage and the
 /// number of lines replaced; lines that fail validation keep their template.
 pub async fn polish(
@@ -100,11 +109,16 @@ pub async fn polish(
         "context": ctx,
         "steps": steps,
     });
+    // Rewriting needs no thinking first: with it, the model spent half its
+    // allowance thinking and a walk through a game's key moments (25 lines
+    // and more) came back cut off, so the built-in words were used. The
+    // allowance grows with the number of lines.
     let req = ChatRequest {
         model: model.to_string(),
         messages: vec![Message::system(system_prompt(coach, settings)), Message::user(user.to_string())],
         temperature: Some(0.5),
-        max_tokens: Some(1200),
+        max_tokens: Some(narration_tokens(steps.len())),
+        reasoning: Some(json!({ "enabled": false })),
         ..Default::default()
     }
     .json_schema("coach_narration", schema());
@@ -196,6 +210,14 @@ pub fn class_phrase(role: SayRole) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_walk_through_has_room_to_be_rewritten() {
+        // A game's key moments: about 28 lines, about 950 tokens rewritten.
+        assert!(narration_tokens(28) >= 2500);
+        assert_eq!(narration_tokens(3), 1200);
+        assert_eq!(narration_tokens(500), 6000);
+    }
 
     #[test]
     fn finds_moves_but_not_squares() {

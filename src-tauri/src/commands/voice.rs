@@ -8,7 +8,7 @@ use tauri_specta::Event;
 
 use super::blocking;
 use crate::ai::store::{self, Purpose};
-use crate::error::Result;
+use crate::error::{ErrorKind, Result};
 use crate::events::VoiceLevel;
 use crate::state::AppState;
 use crate::voice::intent::{self, VoiceIntent};
@@ -85,7 +85,17 @@ pub async fn voice_speak(state: State<'_, AppState>, text: String) -> Result<Str
     let settings = state.settings();
     let client = state.openrouter().await?;
     let text: String = text.chars().take(1200).collect();
-    let audio = client.speech(&text, &settings.ai.tts_model, &settings.ai.tts_voice, Some(settings.coach.speech_rate)).await?;
+    let (model, voice) = (&settings.ai.tts_model, &settings.ai.tts_voice);
+    // A passing failure of the voice service gets one more try.
+    let audio = match client.speech(&text, model, voice).await {
+        Ok(audio) => audio,
+        Err(e) if matches!(e.kind(), ErrorKind::Ai | ErrorKind::Network) => {
+            log::warn!("the voice failed once, trying again: {e}");
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            client.speech(&text, model, voice).await?
+        }
+        Err(e) => return Err(e),
+    };
     let (pool, model, now) = (state.db.clone(), settings.ai.tts_model.clone(), crate::db::now_secs());
     let usage = crate::ai::openrouter::Usage { completion_tokens: text.chars().count() as u64, ..Default::default() };
     let _ = blocking(move || store::record(&*pool.get()?, Purpose::Speech, &model, &usage, now)).await;

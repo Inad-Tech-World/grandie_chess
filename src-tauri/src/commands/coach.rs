@@ -16,7 +16,7 @@ use crate::coach::chat::{self, AskContext, ChatTurn, CoachTools};
 use crate::coach::engine::{CoachDef, CoachInfo};
 use crate::coach::narrate::{self, NarrationContext};
 use crate::coach::script::{CoachScript, CoachStep, SayRole};
-use crate::coach::{self, MoveContext};
+use crate::coach::{self, MoveContext, Players, Student};
 use crate::error::{Error, ErrorKind, Result};
 use crate::events::{CoachEvent, CoachEventKind, TauriChatSink};
 use crate::game::position::{fen_of, parse_fen, parse_uci};
@@ -128,6 +128,11 @@ pub struct ExplainMoveRequest {
     pub return_fen: Option<String>,
     pub return_last_move: Option<String>,
     pub coach_id: Option<String>,
+    /// Who the user is: by default the one who made the move.
+    #[serde(default)]
+    pub student: Student,
+    #[serde(default)]
+    pub players: Option<Players>,
 }
 
 /// Demonstrate why a move is good or bad, and what was better.
@@ -162,7 +167,8 @@ pub async fn coach_explain_move(state: State<'_, AppState>, request: ExplainMove
             (fen_of(&after), Some(request.played.clone()))
         }
     };
-    let (script, nctx) = coach::explain_move_script(new_id("move"), &coach, &ctx, &return_fen, return_last)?;
+    let players = request.players.unwrap_or_default();
+    let (script, nctx) = coach::explain_move_script(new_id("move"), &coach, &ctx, &return_fen, return_last, request.student, &players)?;
     Ok(narrate_script(&state, &coach, script, nctx).await)
 }
 
@@ -198,7 +204,16 @@ pub async fn coach_check_move(
         let m = parse_uci(&pos, &played)?;
         let mut after = pos;
         shakmaty::Position::play_unchecked(&mut after, m);
-        let (script, nctx) = coach::explain_move_script(new_id("check"), &coach, &ctx, &fen_of(&after), Some(played.clone()))?;
+        // Always the user's own move (games in progress, the mistakes deck).
+        let (script, nctx) = coach::explain_move_script(
+            new_id("check"),
+            &coach,
+            &ctx,
+            &fen_of(&after),
+            Some(played.clone()),
+            Student::Mover,
+            &Players::default(),
+        )?;
         Some(narrate_script(&state, &coach, script, nctx).await)
     } else {
         None
@@ -237,12 +252,23 @@ pub async fn coach_walk_game(
     moves: Vec<String>,
     plies: Option<Vec<u32>>,
     coach_id: Option<String>,
+    student: Option<Student>,
+    players: Option<Players>,
 ) -> Result<CoachScript> {
     let coach = state.coach.resolve(&state, coach_id.as_deref())?;
-    let mut plies = plies.unwrap_or_else(|| review.key_moments.clone());
-    plies.sort_unstable();
-    plies.dedup();
-    plies.truncate(6);
+    // A reviewed game is never "your move" by default: without a side the
+    // sides are White and Black.
+    let student = student.filter(|s| *s != Student::Mover).unwrap_or(Student::Nobody);
+    let players = players.unwrap_or_default();
+    let plies = match plies {
+        Some(mut plies) => {
+            plies.sort_unstable();
+            plies.dedup();
+            plies.truncate(6);
+            plies
+        }
+        None => coach::walk_moments(&review, student),
+    };
     if plies.is_empty() {
         return Err(Error::other("This game has no key moments to walk through."));
     }
@@ -250,6 +276,7 @@ pub async fn coach_walk_game(
     let mut steps: Vec<CoachStep> = Vec::new();
     let mut allowed: Vec<String> = Vec::new();
     let mut moments = Vec::new();
+    let mut nctx_student = String::new();
     for (k, ply) in plies.iter().enumerate() {
         let i = (*ply as usize).saturating_sub(1);
         let (Some(mv), Some(before), Some(after)) = (review.moves.get(i), review.evals.get(i), review.evals.get(i + 1)) else { continue };
@@ -263,17 +290,13 @@ pub async fn coach_walk_game(
             win_after: mv.win_after,
             class: mv.class,
         };
-        let (sub, nctx) = coach::explain_move_script(format!("m{k}"), &coach, &ctx, &after.fen, Some(mv.uci.clone()))?;
+        let (sub, nctx) = coach::explain_move_script(format!("m{k}"), &coach, &ctx, &after.fen, Some(mv.uci.clone()), student, &players)?;
         steps.push(CoachStep::Reset { fen: sub.start_fen.clone(), last_move: sub.start_last_move.clone() });
         if k == 0 {
             steps.push(CoachStep::Say {
                 id: "w0".into(),
                 role: SayRole::Moment,
-                text: if plies.len() == 1 {
-                    "Let's look at the key moment of this game.".to_string()
-                } else {
-                    format!("Let's go through the {} key moments of this game.", plies.len())
-                },
+                text: coach::walk_intro(&review, &plies, student, &players),
             });
         }
         for step in sub.steps {
@@ -282,6 +305,15 @@ pub async fn coach_walk_game(
                 other => other,
             });
         }
+        // The opponent went wrong: did the student take the chance?
+        let opponents = student.color().is_some_and(|c| crate::game::position::Side::from(c) != mv.side);
+        if let (true, true, Some(reply)) = (opponents, mv.class.is_error(), after.line.first()) {
+            if let Some(text) = coach::punished(reply, review.moves.get(i + 1).map(|m| m.san.as_str())) {
+                steps.push(CoachStep::Say { id: format!("m{k}-game"), role: SayRole::Summary, text });
+                allowed.extend(review.moves.get(i + 1).map(|m| m.san.clone()));
+            }
+        }
+        nctx_student = nctx.student.clone();
         allowed.extend(nctx.allowed_moves.iter().cloned());
         moments.push(nctx.facts);
     }
@@ -309,7 +341,7 @@ pub async fn coach_walk_game(
         opening: None,
         facts: serde_json::json!({ "moments": moments }),
         allowed_moves: allowed,
-        student: String::new(),
+        student: nctx_student,
     };
     Ok(narrate_script(&state, &coach, script, nctx).await)
 }

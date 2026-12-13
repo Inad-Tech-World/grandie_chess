@@ -18,6 +18,9 @@ test("a finished game opens a review that flags the blunder with the better move
   await expect(page.getByLabel("white accuracy")).toBeVisible();
   const moment = page.getByRole("button", { name: /Key moment 2… a4/ });
   await expect(moment).toContainText("was better");
+  // The user played White: Black's blunder is the opponent's, by name.
+  const opponent = (await page.getByRole("tab", { name: /Review:/ }).innerText()).split("–")[1].trim();
+  await expect(moment.locator(".moment-who")).toHaveText(opponent);
 
   await moment.click();
   const feedback = page.getByLabel("Move feedback");

@@ -115,13 +115,21 @@ class SystemSpeaker implements Speaker {
   }
 }
 
+/** The speaking speed for recorded (natural) voices: the audio is played
+ *  faster or slower, keeping its pitch. */
+export function playbackRate(): number {
+  const rate = useSettings.getState().settings.coach.speechRate ?? 1;
+  return Math.min(2, Math.max(0.5, rate || 1));
+}
+
 /** Cloud audio by voice and text, so replays cost nothing. Requests in
  *  flight are kept too: a line fetched ahead isn't fetched again. */
 const audioCache = new Map<string, Promise<string>>();
 
 function cloudAudioUrl(text: string): Promise<string> {
-  const { ai, coach } = useSettings.getState().settings;
-  const key = `${ai.ttsModel}|${ai.ttsVoice}|${coach.speechRate ?? 1}|${text}`;
+  const { ai } = useSettings.getState().settings;
+  // The speed is applied when playing, so one recording serves every speed.
+  const key = `${ai.ttsModel}|${ai.ttsVoice}|${text}`;
   const hit = audioCache.get(key);
   if (hit) return hit;
   const fetched = commands.voiceSpeak(text).then((r) => {
@@ -163,10 +171,12 @@ class CloudSpeaker implements Speaker {
     if (signal.aborted) return;
     await new Promise<void>((resolve) => {
       const audio = new Audio(url);
+      const rate = playbackRate();
+      audio.playbackRate = rate;
       this.audio = audio;
       audio.onplaying = () => {
         audio.onplaying = null;
-        onStart?.(Number.isFinite(audio.duration) ? audio.duration * 1000 : speechMs(text));
+        onStart?.(Number.isFinite(audio.duration) ? (audio.duration * 1000) / rate : speechMs(text, rate));
       };
       const finish = () => {
         audio.onended = null;
@@ -207,7 +217,8 @@ export function currentSpeaker(onNotice?: (message: string) => void): Speaker {
       return new CloudSpeaker(system, (reason) => {
         if (!fallbackNotified) {
           fallbackNotified = true;
-          onNotice?.(`The cloud voice isn't available (${reason}); using the system voice.`);
+          console.warn("natural voice failed:", reason);
+          onNotice?.("The natural voice isn't available right now, so the computer's voice is speaking.");
         }
       });
     default:

@@ -294,7 +294,8 @@ function gamePgn(s: MockSession): string {
     .map((m, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${m.san}` : m.san))
     .join(" ");
   const result = s.snap.outcome?.result ?? "*";
-  return `[Event "Grandie Chess training game"]\n[White "${s.snap.whiteName}"]\n[Black "${s.snap.blackName}"]\n[Result "${result}"]\n\n${moves} ${result}\n`;
+  // Like the real app, the game says which side the user played.
+  return `[Event "Grandie Chess training game"]\n[White "${s.snap.whiteName}"]\n[Black "${s.snap.blackName}"]\n[Result "${result}"]\n[GrandieUserSide "${s.snap.userSide}"]\n\n${moves} ${result}\n`;
 }
 
 /** Very small PGN reader for the mock: mainline SAN moves only. */
