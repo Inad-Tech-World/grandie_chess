@@ -187,6 +187,27 @@ pub struct CoachVerdict {
     pub script: Option<CoachScript>,
 }
 
+/// What the coach pays special attention to in a game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CoachLens {
+    /// Structure, outposts, files and bishops: the coach also comments on
+    /// good moves that change them.
+    Positional,
+}
+
+/// The positional comments as steps on the position after the move: the
+/// board jumps there, then each comment shows its shapes and is spoken.
+fn positional_steps(fen_after: &str, played: &str, comments: &[(Vec<crate::coach::script::CoachShape>, String)]) -> Vec<CoachStep> {
+    let mut steps = vec![CoachStep::Reset { fen: fen_after.to_string(), last_move: Some(played.to_string()) }];
+    for (k, (shapes, text)) in comments.iter().enumerate() {
+        steps.push(CoachStep::Shapes { shapes: shapes.clone() });
+        steps.push(CoachStep::Say { id: format!("pos{k}"), role: SayRole::Idea, text: text.clone() });
+    }
+    steps.push(CoachStep::Shapes { shapes: vec![] });
+    steps
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn coach_check_move(
@@ -196,26 +217,59 @@ pub async fn coach_check_move(
     last_move_before: Option<String>,
     always_explain: bool,
     coach_id: Option<String>,
+    lens: Option<CoachLens>,
 ) -> Result<CoachVerdict> {
     let coach = state.coach.resolve(&state, coach_id.as_deref())?;
     let mut ctx = MoveContext::from_engine(&state, &coach, &fen_before, &played).await?;
     ctx.last_move_before = last_move_before.clone();
-    let explain = always_explain || matches!(ctx.class, MoveClass::Inaccuracy | MoveClass::Mistake | MoveClass::Blunder);
-    let script = if explain {
-        let pos = parse_fen(&fen_before)?;
-        let m = parse_uci(&pos, &played)?;
-        let mut after = pos;
-        shakmaty::Position::play_unchecked(&mut after, m);
+    let pos = parse_fen(&fen_before)?;
+    let m = parse_uci(&pos, &played)?;
+    let mut after = pos.clone();
+    shakmaty::Position::play_unchecked(&mut after, m);
+    let fen_after = fen_of(&after);
+    let error = matches!(ctx.class, MoveClass::Inaccuracy | MoveClass::Mistake | MoveClass::Blunder);
+    let changes = if lens == Some(CoachLens::Positional) { coach::positional::diff(&pos, m) } else { vec![] };
+    let comments = coach::positional::comment(&changes, !error);
+    let script = if always_explain || error {
         // Always the user's own move (games in progress, the mistakes deck).
-        let (script, nctx) = coach::explain_move_script(
+        let (mut script, mut nctx) = coach::explain_move_script(
             new_id("check"),
             &coach,
             &ctx,
-            &fen_of(&after),
+            &fen_after,
             Some(played.clone()),
             Student::Mover,
             &Players::default(),
         )?;
+        if !comments.is_empty() {
+            script.steps.extend(positional_steps(&fen_after, &played, &comments));
+            nctx.facts["positional"] = serde_json::to_value(&changes).unwrap_or_default();
+        }
+        Some(narrate_script(&state, &coach, script, nctx).await)
+    } else if !comments.is_empty() {
+        // A sound move that changes the position's character: a short word on it.
+        let san = crate::game::position::san_of(&pos, m);
+        let script = CoachScript {
+            id: new_id("positional"),
+            coach_id: coach.id.clone(),
+            title: format!("{san}: positionally"),
+            start_fen: fen_after.clone(),
+            start_last_move: Some(played.clone()),
+            return_fen: fen_after.clone(),
+            return_last_move: Some(played.clone()),
+            steps: positional_steps(&fen_after, &played, &comments),
+            ai_narrated: false,
+            notice: None,
+        };
+        let nctx = NarrationContext {
+            side_to_move: crate::coach::facts::color_name(shakmaty::Position::turn(&pos)).into(),
+            phase: crate::coach::facts::phase(&pos).into(),
+            opening: None,
+            facts: serde_json::json!({ "played": san, "by": "the student", "verdict": format!("{:?}", ctx.class), "positional": changes }),
+            allowed_moves: vec![san],
+            student: String::new(),
+            teaching: false,
+        };
         Some(narrate_script(&state, &coach, script, nctx).await)
     } else {
         None
@@ -227,6 +281,66 @@ pub async fn coach_check_move(
         best_san: ctx.best_line.first().cloned(),
         script,
     })
+}
+
+/// The coach reads the position for the side to move: the positional
+/// ideas (outposts, targets, files, bad pieces, space), then the engine's
+/// best move as the confirmed way to start.
+#[tauri::command]
+#[specta::specta]
+pub async fn coach_positional_plan(
+    state: State<'_, AppState>,
+    fen: String,
+    last_move: Option<String>,
+    coach_id: Option<String>,
+) -> Result<CoachScript> {
+    use crate::coach::script::{CoachShape, ScriptBuilder};
+    let coach = state.coach.resolve(&state, coach_id.as_deref())?;
+    let pos = parse_fen(&fen)?;
+    let ideas = coach::positional::ideas(&pos);
+    let an = state.coach.analyse(&state, &coach, &fen, 1).await?;
+    let best_line: Vec<String> = an.lines.first().map(|l| l.san.clone()).unwrap_or_default();
+    let mover = shakmaty::Position::turn(&pos);
+    let mut b = ScriptBuilder::new(&fen, last_move.clone())?;
+    if ideas.is_empty() {
+        b.say(SayRole::Intro, "The structure is balanced: no outposts, weak pawns or open files stand out yet. Improve your least active piece and watch for pawn breaks.");
+    } else {
+        b.say(SayRole::Intro, format!("Here is how I read the position for {}.", crate::coach::facts::color_name(mover)));
+        for idea in ideas.iter().take(3) {
+            b.shapes(idea.shapes.clone());
+            b.say(SayRole::Idea, idea.text.clone());
+        }
+    }
+    if let (Some(best), Some(uci)) = (best_line.first(), an.best_uci()) {
+        b.shapes(CoachShape::arrow(uci, "green").into_iter().collect());
+        let why = shakmaty::uci::UciMove::from_ascii(uci.as_bytes())
+            .ok()
+            .and_then(|u| u.to_move(&pos).ok())
+            .and_then(|m| coach::positional::diff(&pos, m).into_iter().next())
+            .map(|c| format!(" {}", c.sentence("You")))
+            .unwrap_or_default();
+        b.say(SayRole::Better, format!("The engine's choice is {best}.{why}"));
+        b.clear_shapes();
+        let n = b.play_line(&best_line, 4);
+        b.back(n);
+    }
+    b.clear_shapes();
+    let script = b.finish(new_id("plan"), &coach.id, "The plan", fen.clone(), last_move);
+    let nctx = NarrationContext {
+        side_to_move: crate::coach::facts::color_name(mover).into(),
+        phase: crate::coach::facts::phase(&pos).into(),
+        opening: None,
+        facts: serde_json::json!({
+            "ideas": ideas.iter().map(|i| i.text.clone()).collect::<Vec<_>>(),
+            "picture": coach::positional::picture(&pos),
+            "engineLine": best_line.iter().take(4).collect::<Vec<_>>(),
+            "evaluation": crate::coach::facts::eval_words(if mover == shakmaty::Color::White { an.white_win(0) } else { 100.0 - an.white_win(0) }),
+        }),
+        allowed_moves: best_line.iter().take(4).cloned().collect(),
+        student: String::new(),
+        teaching: false,
+    };
+    Ok(narrate_script(&state, &coach, script, nctx).await)
 }
 
 /// Play an engine line on the board and explain where it leads.

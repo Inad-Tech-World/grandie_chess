@@ -87,7 +87,9 @@ export function PracticeBoard({ target, back }: { target: PracticeTarget; back: 
       const shown = await applyMove(before, uci);
       setFen(shown.position.fen);
       setLastMove(shown.uci);
-      const step = await unwrap(commands.studyPracticeMove({ fen: before, played: shown.uci, goal: target.goal, movesBefore: moves, history }));
+      const step = await unwrap(
+        commands.studyPracticeMove({ fen: before, played: shown.uci, goal: target.goal, movesBefore: moves, history, startFen: target.fen }),
+      );
       retry.current = { fen: before, history, moves };
       setVerdict(step);
       setMoves(step.moves);
@@ -163,7 +165,7 @@ export function PracticeBoard({ target, back }: { target: PracticeTarget; back: 
         <Title order={4}>{target.title}</Title>
         <Alert variant="light" color="blue" icon={<IconTarget size={18} />} aria-label="Goal">
           <Text size="sm" fw={600}>
-            {goalText(target.goal)}
+            {target.goalText ?? goalText(target.goal)}
           </Text>
           <Text size="xs" c="dimmed">
             You play {target.side === "white" ? "White" : "Black"}

@@ -23,6 +23,8 @@ pub mod endgames;
 pub mod goals;
 pub mod import;
 pub mod lesson;
+pub mod plans;
 pub mod practice;
 pub mod store;
+pub mod style;
 pub mod tactics;

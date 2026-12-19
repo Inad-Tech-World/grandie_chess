@@ -12,6 +12,7 @@ use crate::game::pgn::{parse_pgn, write_pgn};
 use crate::game::position::Side;
 use crate::net::download::{download_file, Expect};
 use crate::state::AppState;
+use crate::training::daily::DailySet;
 use crate::training::progress::ProgressSummary;
 use crate::training::puzzles::{self, MoveVerdict, Puzzle, PuzzleImportFilter, PuzzleResult, ThemeCount};
 use crate::training::repertoire::{self, DrillItem, RepMove, RepertoireStats};
@@ -168,6 +169,31 @@ pub async fn puzzle_finish(app: AppHandle, puzzle_id: String, solved: bool) -> R
     blocking_state(&app, move |state| {
         let p = puzzles::get(&state.puzzles, &puzzle_id)?;
         puzzles::record_attempt(&*state.db.get()?, &p, solved, crate::db::now_secs())
+    })
+    .await
+}
+
+/// Today's puzzle set (chosen on the first call of the day), or `None`
+/// without a puzzle database.
+#[tauri::command]
+#[specta::specta]
+pub async fn puzzles_daily(app: AppHandle) -> Result<Option<DailySet>> {
+    blocking_state(&app, move |state| {
+        use chrono::Datelike;
+        let now = chrono::Local::now();
+        let date = now.date_naive();
+        let day_start = date
+            .and_hms_opt(0, 0, 0)
+            .and_then(|d| d.and_local_timezone(chrono::Local).earliest())
+            .map_or(now.timestamp(), |t| t.timestamp());
+        crate::training::daily::today(
+            &*state.db.get()?,
+            &state.puzzles,
+            &date.format("%Y-%m-%d").to_string(),
+            i64::from(date.num_days_from_ce()),
+            day_start,
+            now.timestamp(),
+        )
     })
     .await
 }

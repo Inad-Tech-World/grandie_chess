@@ -1,5 +1,5 @@
 import { ActionIcon, CloseButton, Tooltip } from "@mantine/core";
-import { IconChessKnight, IconMicroscope, IconPlayerPlay, IconPlus } from "@tabler/icons-react";
+import { IconChessKnight, IconHome, IconMicroscope, IconPlayerPlay, IconPlus } from "@tabler/icons-react";
 import { closeTab, openNewGame } from "../lib/actions";
 import { shortcut } from "../lib/platform";
 import { useApp, type Tab } from "../stores/app";
@@ -17,9 +17,15 @@ function LiveDot({ sessionId }: { sessionId: number }) {
 }
 
 export function TabBar() {
-  const { tabs, activeTabId, activate, section } = useApp();
+  const { tabs, activeTabId, activate, section, showWelcome } = useApp();
+  // The welcome screen is always the first tab: the boards' home.
+  const home = section === "boards" && !tabs.some((t) => t.id === activeTabId);
   return (
     <div className="titlebar" data-tauri-drag-region role="tablist" aria-label="Open boards">
+      <div className="tab tab-home" role="tab" aria-selected={home} data-active={home} onClick={showWelcome}>
+        <IconHome size={14} />
+        <span className="tab-title">Welcome</span>
+      </div>
       {tabs.map((tab) => (
         <div
           key={tab.id}

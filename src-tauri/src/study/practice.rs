@@ -42,6 +42,10 @@ pub struct PracticeRequest {
     pub moves_before: u32,
     /// The positions so far, as FENs, for repetitions.
     pub history: Vec<String>,
+    /// The practice position, for plans that compare with it ("win the
+    /// pawn on d6"); the current position when missing.
+    #[serde(default)]
+    pub start_fen: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -183,6 +187,14 @@ pub async fn step<J: Judge>(judge: &J, req: &PracticeRequest) -> Result<Judged> 
             reply = Some(PracticeReply { uci: uci_of(r), san: reply_san, fen: fen_of(&next) });
         }
     }
+    if let goals::Goal::Plan { check, .. } = goal {
+        let now = match &reply {
+            Some(r) => parse_fen(&r.fen)?,
+            None => after.clone(),
+        };
+        let start = req.start_fen.as_deref().map(parse_fen).transpose()?.unwrap_or_else(|| pos.clone());
+        situation.plan_met = check.met(&now, learner, &start);
+    }
     let status = goals::status(goal, &situation);
     Ok(Judged {
         step: PracticeStep {
@@ -271,7 +283,7 @@ mod tests {
     }
 
     fn req(fen: &str, played: &str) -> PracticeRequest {
-        PracticeRequest { fen: fen.into(), played: played.into(), goal: "mate".into(), moves_before: 3, history: vec![] }
+        PracticeRequest { fen: fen.into(), played: played.into(), goal: "mate".into(), moves_before: 3, history: vec![], start_fen: None }
     }
 
     #[tokio::test]

@@ -19,7 +19,7 @@ export function EndgameList() {
   }, []);
 
   return (
-    <div className="screen" style={{ maxWidth: 1080 }}>
+    <div className="screen screen-wide">
       <Button variant="subtle" size="xs" leftSection={<IconArrowLeft size={14} />} onClick={() => go({ kind: "home" })} mb="xs">
         Study
       </Button>
@@ -35,7 +35,7 @@ export function EndgameList() {
           <Text fw={600} mb="xs">
             {section.title}
           </Text>
-          <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm" mb="lg">
+          <SimpleGrid cols={{ base: 1, sm: 2, lg: 3, xl: 4 }} spacing="sm" mb="lg">
             {section.positions.map((p) => {
               const r = results.find((x) => x.item === p.id);
               const side = p.fen.split(" ")[1] === "b" ? "black" : "white";

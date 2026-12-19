@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Group, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { modals } from "@mantine/modals";
-import { IconArrowBackUp, IconBulb, IconDeviceFloppy, IconFlag, IconHeartHandshake, IconMicroscope, IconRefresh } from "@tabler/icons-react";
+import { IconArrowBackUp, IconBulb, IconChessKnight, IconDeviceFloppy, IconFlag, IconHeartHandshake, IconMicroscope, IconRefresh } from "@tabler/icons-react";
 import { notifications } from "@mantine/notifications";
 import { Board, useBoardSize, type Arrow } from "../board/Board";
 import { BoardNavButtons, useBoardNav } from "../board/BoardNav";
@@ -191,7 +191,7 @@ export function PlayScreen({ sessionId }: { sessionId: number }) {
     const id = ++coachCheckId.current;
     setVerdict(null);
     coach.setLoading(coachOwner, `Looking at ${san}…`);
-    const r = await commands.coachCheckMove(fenBefore, uci, lastMoveBefore, coachMode === "every", null);
+    const r = await commands.coachCheckMove(fenBefore, uci, lastMoveBefore, coachMode === "every", null, coachMode === "positional" ? "positional" : null);
     if (id !== coachCheckId.current) return;
     coach.setLoading(coachOwner, null);
     if (r.status === "error") {
@@ -233,6 +233,16 @@ export function PlayScreen({ sessionId }: { sessionId: number }) {
   // The hint arrives as part of the next snapshot.
   async function hint() {
     await tryCommand(commands.playHint(sessionId), "No hint available");
+  }
+
+  /** The positional coach reads the position and shows a plan. */
+  async function plan() {
+    const coach = useCoach.getState();
+    coach.setLoading(coachOwner, "Reading the position…");
+    const r = await commands.coachPositionalPlan(snap.position.fen, snap.lastMove, null);
+    coach.setLoading(coachOwner, null);
+    if (r.status === "ok") coach.play(r.data, coachOwner);
+    else notifyError("The coach couldn't read the position", r.error);
   }
 
   async function takeback() {
@@ -327,7 +337,7 @@ export function PlayScreen({ sessionId }: { sessionId: number }) {
                 {verdict.san}: {CLASS_STYLE[verdict.verdict.class].label.toLowerCase()}
                 {verdict.verdict.bestSan && verdict.verdict.class !== "best" && verdict.verdict.class !== "brilliant" && verdict.verdict.class !== "great" ? ` · ${verdict.verdict.bestSan} was best` : ""}
               </Text>
-              {verdict.verdict.script && snap.canTakeback && (
+              {verdict.verdict.script && snap.canTakeback && (coachMode !== "positional" || ["inaccuracy", "mistake", "blunder"].includes(verdict.verdict.class)) && (
                 <Button size="compact-xs" variant="light" leftSection={<IconArrowBackUp size={12} />} onClick={() => void takeback()}>
                   Take back and try again
                 </Button>
@@ -358,6 +368,13 @@ export function PlayScreen({ sessionId }: { sessionId: number }) {
           </Group>
         </div>
 
+        {!finished && coachMode === "positional" && (
+          <Tooltip label="The coach reads the structure for you and shows where the engine would start">
+            <Button variant="light" color="teal" leftSection={<IconChessKnight size={16} />} disabled={!userTurn || !live} onClick={() => void plan()}>
+              Plan
+            </Button>
+          </Tooltip>
+        )}
         {!finished ? (
           <SimpleGrid cols={2} spacing={8}>
             <Tooltip label="Show a suggestion from full-strength Leela">

@@ -17,6 +17,8 @@ interface AppStore {
   replaceTab: (id: string, tab: Tab) => void;
   closeTab: (id: string) => Tab | undefined;
   activate: (id: string) => void;
+  /** The welcome screen: the boards section with no board tab active. */
+  showWelcome: () => void;
   renameTab: (id: string, title: string) => void;
 }
 
@@ -49,6 +51,7 @@ export const useApp = create<AppStore>()(
         return closed;
       },
       activate: (id) => set({ activeTabId: id, section: "boards" }),
+      showWelcome: () => set({ activeTabId: null, section: "boards" }),
       renameTab: (id, title) => set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, title } : t)) })),
     }),
     {

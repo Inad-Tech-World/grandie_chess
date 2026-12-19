@@ -26,8 +26,10 @@ use crate::study::course::{self, Course, CourseSpec, PracticePosition, MODERN_SI
 use crate::study::drill::{self, DrillStats, StudyCard};
 use crate::study::endgames::{self, EndgameSection};
 use crate::study::lesson::{self, LessonScript};
+use crate::study::plans::{self, PlanMoment, PlanSource};
 use crate::study::practice::{self, PracticeRequest, PracticeStep};
 use crate::study::store::{self, CourseInfo, LessonState, StudyResult, Tally};
+use crate::study::style::{self, PlayStyle};
 use crate::study::tactics::{self, TacticTheme, ThemeStat};
 use crate::study::{cache, import};
 use crate::training::puzzles::{self, Puzzle};
@@ -627,4 +629,111 @@ pub async fn study_overview(app: AppHandle) -> Result<StudyOverview> {
         })
     })
     .await
+}
+
+// ---- play styles ----
+
+/// The play styles with their units, practice positions and structures.
+#[tauri::command]
+#[specta::specta]
+pub fn study_styles() -> Result<Vec<PlayStyle>> {
+    style::styles()
+}
+
+/// A style lesson as a coach script, in Grandie's own words.
+#[tauri::command]
+#[specta::specta]
+pub async fn study_style_lesson(state: State<'_, AppState>, style: String, unit: String, lesson: String) -> Result<CoachScript> {
+    let coach = state.coach.resolve(&state, None)?;
+    style::lesson_script(&style, &unit, &lesson, &coach.id)
+}
+
+/// The positional masters and how many of their games the library holds.
+#[tauri::command]
+#[specta::specta]
+pub async fn study_plan_sources(app: AppHandle) -> Result<Vec<PlanSource>> {
+    blocking_state(&app, |state| {
+        crate::masters::ensure_legends(&state.db)?;
+        plans::sources(&*state.db.get()?)
+    })
+    .await
+}
+
+/// A quiet moment from a positional master's game, where the position is
+/// still open (the master's side has 25 to 85 % by the engine). `None` when
+/// the library has no such games.
+#[tauri::command]
+#[specta::specta]
+pub async fn study_plan_moment(app: AppHandle, state: State<'_, AppState>, exclude: Vec<String>) -> Result<Option<PlanMoment>> {
+    let coach = state.coach.resolve(&state, None)?;
+    let mut exclude = exclude;
+    let mut fallback = None;
+    for _ in 0..6 {
+        let ex = exclude.clone();
+        let Some(moment) = blocking_state(&app, move |state| {
+            crate::masters::ensure_legends(&state.db)?;
+            plans::pick(&*state.db.get()?, &ex)
+        })
+        .await?
+        else {
+            break;
+        };
+        let an = state.coach.analyse(&state, &coach, &moment.fen, 1).await?;
+        let win = if moment.side == Side::White { an.white_win(0) } else { 100.0 - an.white_win(0) };
+        if (25.0..=85.0).contains(&win) {
+            return Ok(Some(moment));
+        }
+        exclude.push(moment.id.clone());
+        fallback.get_or_insert(moment);
+    }
+    Ok(fallback)
+}
+
+/// Score a guess at the master's move, and explain the master's idea.
+#[tauri::command]
+#[specta::specta]
+pub async fn study_plan_guess(
+    state: State<'_, AppState>,
+    fen: String,
+    guess: String,
+    master_move: String,
+    master_name: String,
+) -> Result<crate::masters::study::GuessResult> {
+    let coach = state.coach.resolve(&state, None)?;
+    let master = MoveContext::from_engine(&state, &coach, &fen, &master_move).await?;
+    let guess_ctx = if guess == master_move { master.clone() } else { MoveContext::from_engine(&state, &coach, &fen, &guess).await? };
+    let (mut result, ctx) = crate::masters::study::guess_script(
+        format!("plan-{}", chrono::Utc::now().timestamp_millis()),
+        &coach,
+        &fen,
+        &guess_ctx,
+        &master,
+        &master_name,
+    )?;
+    let why = plans::explanation(&fen, &master_move, &master_name, &coach.id)?;
+    result.script = match (result.script.take(), why) {
+        (Some(script), Some(why)) => Some(plans::append(script, why)),
+        (Some(script), None) => Some(script),
+        (None, why) => why,
+    };
+    if let Some(script) = result.script.take() {
+        let ctx = match ctx {
+            Some(mut c) => {
+                c.facts["positional"] = plans::facts(&fen, &master_move);
+                c.student = "The student made the guess: speak to them as \"you\" and call the guess \"your move\".".into();
+                c
+            }
+            None => crate::coach::narrate::NarrationContext {
+                side_to_move: if fen.split(' ').nth(1) == Some("b") { "Black".into() } else { "White".into() },
+                phase: "middlegame".into(),
+                opening: None,
+                facts: serde_json::json!({ "master": master_name, "studentFoundMastersMove": true, "positional": plans::facts(&fen, &master_move) }),
+                allowed_moves: vec![result.master_san.clone()],
+                student: "The student found the master's move: speak to them as \"you\".".into(),
+                teaching: false,
+            },
+        };
+        result.script = Some(super::coach::narrate_public(&state, &coach, script, ctx).await);
+    }
+    Ok(result)
 }

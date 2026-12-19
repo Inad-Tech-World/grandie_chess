@@ -7,9 +7,10 @@ interface PlayView {
   viewPly: number | null;
 }
 
-/** How the coach joins a game: not at all, after the user's mistakes, or
- *  commenting on every move. */
-export type CoachMode = "off" | "mistakes" | "every";
+/** How the coach joins a game: not at all, after the user's mistakes,
+ *  commenting on every move, or as the positional coach (mistakes, plus a
+ *  word whenever a move changes the structure, and a Plan button). */
+export type CoachMode = "off" | "mistakes" | "every" | "positional";
 
 /** One-time things a game tab has done. Kept here, not in the screen,
  *  because the screen unmounts whenever another tab is shown. */

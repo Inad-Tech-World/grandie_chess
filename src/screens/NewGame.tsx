@@ -33,7 +33,7 @@ interface StoredSetup {
   customIncrement: number;
   takebacks: boolean;
   /** The coach joins the game (games with the coach are untimed). */
-  coach: "off" | "mistakes" | "every";
+  coach: "off" | "mistakes" | "every" | "positional";
 }
 
 const STORAGE_KEY = "grandie-last-setup";
@@ -297,12 +297,15 @@ export function NewGame({ tabId }: { tabId: string }) {
                 { value: "off", label: "Off" },
                 { value: "mistakes", label: "After my mistakes" },
                 { value: "every", label: "Every move" },
+                { value: "positional", label: "Positional" },
               ]}
               aria-label="Coach"
             />
             {setup.coach !== "off" && (
               <Text size="xs" c="dimmed" mt={4}>
-                The coach shows on the board why a move fails and what was better, then you can take it back and try again. Coached games are untimed.
+                {setup.coach === "positional"
+                  ? "The positional coach also comments when a move changes the structure (outposts, weak pawns, open files, bishops), and a Plan button reads the position for you. Coached games are untimed."
+                  : "The coach shows on the board why a move fails and what was better, then you can take it back and try again. Coached games are untimed."}
               </Text>
             )}
           </div>

@@ -4,7 +4,7 @@ import { dragMove, freshApp } from "./helpers";
 test.beforeEach(async ({ page }) => freshApp(page));
 
 test("downloads puzzles, solves one and the rating goes up", async ({ page }) => {
-  await page.getByRole("button", { name: "Puzzles" }).click();
+  await page.getByRole("button", { name: "Puzzles", exact: true }).click();
   await page.getByRole("button", { name: "Recommended" }).click();
   await expect(page.getByLabel("Puzzle rating")).toHaveText("1500");
   // The opponent's first move (Qd6?! from White) is played automatically; we solve as Black.

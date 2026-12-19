@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Group, Progress, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from "@mantine/core";
-import { IconBook2, IconChessKnight, IconCrown, IconDownload, IconPlayerPlay } from "@tabler/icons-react";
+import { IconBook2, IconChessKnight, IconChess, IconCrown, IconDownload, IconPlayerPlay } from "@tabler/icons-react";
 import { commands, notifyError, unwrap, type StudyOverview } from "../lib/api";
 import { withBusy } from "../stores/busy";
 import { themeLabel } from "../screens/PuzzlesScreen";
@@ -35,13 +35,13 @@ export function StudyHome() {
   const due = overview?.drill.dueNow ?? 0;
   const weakest = overview?.themes.slice(0, 3) ?? [];
   return (
-    <div className="screen" style={{ maxWidth: 980 }}>
+    <div className="screen screen-wide">
       <Title order={2} mb={4}>
         Study
       </Title>
       <Text c="dimmed" mb="lg">
-        Your coach teaches you openings with the replies you'll really meet, then you test yourself and play on to the endgame. Middlegame tactics and the
-        essential endgames complete the picture.
+        Your coach teaches you openings with the replies you'll really meet, then you test yourself and play on to the endgame. Middlegame tactics, the
+        essential endgames and a playing style complete the picture.
       </Text>
 
       {overview && (current || due > 0) && (
@@ -78,7 +78,7 @@ export function StudyHome() {
         </Card>
       )}
 
-      <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md" mb="lg">
+      <SimpleGrid cols={{ base: 1, sm: 2, xl: 4 }} spacing="md" mb="lg">
         <Card withBorder radius="lg" padding="lg" className="study-track">
           <IconBook2 size={28} stroke={1.5} />
           <Text fw={700} mt={6}>
@@ -94,7 +94,7 @@ export function StudyHome() {
           ) : (
             <Skeleton height={12} width={80} mb="sm" />
           )}
-          <Button fullWidth onClick={() => go({ kind: "openings" })}>
+          <Button fullWidth mt="auto" onClick={() => go({ kind: "openings" })}>
             Choose an opening
           </Button>
         </Card>
@@ -119,7 +119,7 @@ export function StudyHome() {
               Your weakest themes will show here.
             </Text>
           )}
-          <Button fullWidth onClick={() => go({ kind: "tactics", track: "middlegame" })}>
+          <Button fullWidth mt="auto" onClick={() => go({ kind: "tactics", track: "middlegame" })}>
             Train tactics
           </Button>
         </Card>
@@ -141,12 +141,29 @@ export function StudyHome() {
           ) : (
             <Skeleton height={12} width={120} mb="sm" />
           )}
-          <Group grow gap="xs">
-            <Button onClick={() => go({ kind: "endgames" })}>Endgames</Button>
-            <Button variant="light" onClick={() => go({ kind: "tactics", track: "endgame" })}>
+          <Group gap="xs" mt="auto">
+            <Button style={{ flex: "1 1 auto" }} onClick={() => go({ kind: "endgames" })}>
+              Endgames
+            </Button>
+            <Button style={{ flex: "1 1 auto" }} variant="light" onClick={() => go({ kind: "tactics", track: "endgame" })}>
               Puzzles
             </Button>
           </Group>
+        </Card>
+        <Card withBorder radius="lg" padding="lg" className="study-track">
+          <IconChess size={28} stroke={1.5} />
+          <Group gap={6} mt={6}>
+            <Text fw={700}>Play style</Text>
+            <Badge size="xs" variant="light" color="teal">
+              Positional
+            </Badge>
+          </Group>
+          <Text size="sm" c="dimmed" mb="sm">
+            Learn to play like Capablanca and Karpov: weak pawns, outposts, open files and good bishops. The coach shows each plan, then you carry it out.
+          </Text>
+          <Button fullWidth mt="auto" onClick={() => go({ kind: "style", styleId: "positional" })}>
+            Positional play
+          </Button>
         </Card>
       </SimpleGrid>
 

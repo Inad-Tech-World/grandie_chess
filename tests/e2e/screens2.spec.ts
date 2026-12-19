@@ -32,7 +32,7 @@ test("@screens database, openings, puzzles, progress, settings", async ({ page }
   await page.waitForTimeout(300);
   await page.screenshot(shot("09-openings"));
 
-  await page.getByRole("button", { name: "Puzzles" }).click();
+  await page.getByRole("button", { name: "Puzzles", exact: true }).click();
   await page.screenshot(shot("10-puzzles-setup"));
   await page.getByRole("button", { name: "Recommended" }).click();
   await expect(page.getByText("Find the best move for black")).toBeVisible();

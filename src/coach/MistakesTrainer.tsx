@@ -86,7 +86,7 @@ export function MistakesTrainer({ modeSwitch }: { modeSwitch?: ReactNode }) {
     }
     // Another move may be just as good: ask the coach's engine.
     setStatus("checking");
-    const r = await commands.coachCheckMove(card.fen, uci, null, false, null);
+    const r = await commands.coachCheckMove(card.fen, uci, null, false, null, null);
     if (r.status === "error") {
       notifyError("Couldn't check the move", r.error);
       setStatus("solving");

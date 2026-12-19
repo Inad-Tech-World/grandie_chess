@@ -1,11 +1,8 @@
-import { Button, Group, Image, Stack, Text, Title } from "@mantine/core";
-import { IconMicroscope, IconPlayerPlay } from "@tabler/icons-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { BusyIndicator } from "./Loading";
 import { Sidebar } from "./Sidebar";
 import { TabBar } from "./TabBar";
 import { useApp } from "../stores/app";
-import { openAnalysis, openNewGame } from "../lib/actions";
 import { NewGame } from "../screens/NewGame";
 import { PlayScreen } from "../screens/PlayScreen";
 import { AnalysisScreen } from "../screens/AnalysisScreen";
@@ -18,24 +15,7 @@ import { OpeningsScreen } from "../screens/OpeningsScreen";
 import { BooksScreen } from "../screens/BooksScreen";
 import { MastersScreen } from "../screens/MastersScreen";
 import { StudyScreen } from "../screens/StudyScreen";
-
-function Welcome() {
-  return (
-    <Stack align="center" justify="center" h="100%" gap="sm">
-      <Image src="/grandie-logo.jpg" alt="" w={120} h={180} fit="cover" radius="lg" />
-      <Title order={2}>Grandie Chess</Title>
-      <Text c="dimmed">Play, review and train with Leela.</Text>
-      <Group mt="md">
-        <Button leftSection={<IconPlayerPlay size={16} />} onClick={openNewGame}>
-          New game
-        </Button>
-        <Button variant="default" leftSection={<IconMicroscope size={16} />} onClick={() => openAnalysis()}>
-          Analysis board
-        </Button>
-      </Group>
-    </Stack>
-  );
-}
+import { Welcome } from "../home/Welcome";
 
 function Boards() {
   const { tabs, activeTabId } = useApp();

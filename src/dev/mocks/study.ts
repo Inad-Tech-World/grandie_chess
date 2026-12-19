@@ -7,8 +7,9 @@ import type { MockHelpers, Register } from "./index";
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 const CATALOG = [
-  { id: "caro-kann", group: "Black against 1.e4", side: "black", name: "Caro-Kann Defence", moves: "e4 c6", plan: [], summary: "Rock-solid." },
-  { id: "italian", group: "White: 1.e4", side: "white", name: "Italian Game", moves: "e4 e5 Nf3 Nc6 Bc4", plan: [], summary: "Quick development." },
+  { id: "caro-kann", group: "Black against 1.e4", side: "black", name: "Caro-Kann Defence", moves: "e4 c6", plan: [], summary: "Rock-solid.", style: "positional" },
+  { id: "italian", group: "White: 1.e4", side: "white", name: "Italian Game", moves: "e4 e5 Nf3 Nc6 Bc4", plan: [], summary: "Quick development.", style: "universal" },
+  { id: "kings-gambit", group: "White: 1.e4", side: "white", name: "King's Gambit", moves: "e4 e5 f4", plan: [], summary: "Sharp and romantic.", style: "dynamic" },
 ];
 
 const MOCK_PUZZLE = {
@@ -241,8 +242,24 @@ export function install(register: Register, h: MockHelpers) {
   register("study_book", () => []);
   register("study_endgames", () => ENDGAMES);
   register("study_practice_move", (a) => {
-    const r = a.request as { fen: string; played: string; movesBefore: number };
+    const r = a.request as { fen: string; played: string; movesBefore: number; goal: string };
     const after = h.apply(r.fen, r.played);
+    // A positional plan ("knight to d5 in 6"): carried out when a move lands there.
+    const plan = r.goal.match(/^knight to ([a-h][1-8]) in/);
+    if (plan) {
+      const done = r.played.slice(2, 4) === plan[1];
+      return {
+        class: "good",
+        bestSan: null,
+        san: after.san,
+        fenAfter: after.position.fen,
+        reply: null,
+        moves: r.movesBefore + 1,
+        status: done ? { state: "success", message: "Plan carried out, and your position is still good!" } : { state: "ongoing" },
+        judgedBy: "engine",
+        script: null,
+      };
+    }
     const mate = r.played === "d7a7";
     return {
       class: mate ? "best" : "blunder",

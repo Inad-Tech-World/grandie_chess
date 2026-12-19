@@ -1,0 +1,365 @@
+{
+  "note": "Play-style training, written for Grandie. Positions are reached by `line` (SAN from the initial position) or given as `fen`. A lesson step may take moves back (`back`), play `moves`, set board `shapes` (\"d5:red\" circles a square, \"f3d4:green\" draws an arrow; an empty list clears) and `say` something, in that order. Practice goals use the plan grammar of study/goals.rs.",
+  "styles": [
+    {
+      "id": "positional",
+      "title": "Positional play",
+      "tagline": "Win with structure, outposts and plans, not only tactics.",
+      "description": "Positional players such as Capablanca, Karpov and Carlsen win by small, lasting advantages: weak pawns to attack, squares for their pieces, open files for their rooks. The coach shows each idea on the board, then you carry out the plan yourself against the engine.",
+      "units": [
+        {
+          "id": "pawn-weaknesses",
+          "title": "Pawn weaknesses",
+          "summary": "Isolated, doubled and backward pawns can't be defended by other pawns: they become targets.",
+          "lessons": [
+            {
+              "id": "isolated-pawn",
+              "title": "The isolated pawn",
+              "line": "d4 d5 c4 e6 Nc3 c5 cxd5 exd5 Nf3 Nc6 g3 Nf6 Bg2 Be7 O-O O-O Bg5 cxd4 Nxd4 h6 Be3 Re8 Rc1 Bf8",
+              "steps": [
+                { "shapes": ["d5:red"], "say": "Look at Black's pawn on d5. There are no black pawns on the c- or e-file, so no pawn can ever defend it. That is an isolated pawn." },
+                { "shapes": ["d5:red", "d4:green"], "say": "Just as important is the square in front of it. No black pawn can attack d4, so White's knight sits there for good, blocking the pawn." },
+                { "shapes": ["d5:red", "g2d5:green", "c3d5:green", "d4:green"], "say": "White's plan is to pile up on d5: the bishop on g2 and the knight on c3 already aim at it." },
+                { "moves": ["Qb3"], "shapes": ["d5:red", "b3d5:green", "b3b7:yellow"], "say": "The queen joins the attack on d5 and hits b7 at the same time. Black's pieces have to stay tied to the pawn." },
+                { "back": 1, "shapes": [], "say": "An isolated pawn gives its owner open lines in the middlegame, but in the long run it is a target. Blockade the square in front of it, then attack it with everything." }
+              ]
+            }
+          ],
+          "practice": [
+            {
+              "id": "win-the-isolated-pawn",
+              "title": "Win the weak pawn",
+              "fen": "3r2k1/pp2nppp/4b3/3p4/5N2/4PB2/PP3PPP/3R2K1 w - - 0 1",
+              "goal": "win the pawn on d5 in 6",
+              "par": 3,
+              "intro": "Black's d5 pawn is isolated. Your knight, bishop and rook all attack it, and Black defends it three times too. Look for a way to remove a defender or bring in a pawn.",
+              "hints": [
+                "Count attackers and defenders on d5, then ask which capture leaves Black's defences overloaded.",
+                "After Nxd5 Bxd5, e4 attacks the bishop, and it can't step away without leaving Black's rook on d8 to yours."
+              ]
+            },
+            {
+              "id": "backward-pawn",
+              "title": "Pile up on the backward pawn",
+              "line": "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5 Nb3 Be7 O-O O-O Be3 Be6",
+              "goal": "rooks doubled on the d-file in 8",
+              "par": 5,
+              "intro": "Black's pawn on d6 is backward: no black pawn can support it, and it stands on a file that is open for you. Bring your heavy pieces to the d-file.",
+              "hints": [
+                "First move the queen off d1 so that the rooks can use the file.",
+                "One rook goes to d1, the other joins it via d2 or d1 once the first has moved up."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "outposts",
+          "title": "Outposts and weak squares",
+          "summary": "A square no enemy pawn can attack is a home for your pieces, especially a knight.",
+          "lessons": [
+            {
+              "id": "the-d5-outpost",
+              "title": "The hole on d5",
+              "line": "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Bxf6 gxf6",
+              "steps": [
+                { "shapes": ["d5:green", "e4d5:green"], "say": "Black's pawns have moved past d5: the c-pawn is gone and the e-pawn is on e5. No black pawn can ever attack d5 again, and White's e-pawn defends it. That is an outpost." },
+                { "moves": ["Nd5"], "shapes": ["d5:green"], "say": "Nd5. The knight lands on the outpost. From here it hits f6, c7 and b6, and Black can only remove it by giving up a piece for it." },
+                { "shapes": ["d5:green", "a3c2:blue", "c2e3:blue"], "say": "White's other knight can follow by c2 and e3, so even a trade on d5 brings another knight to the same square." },
+                { "back": 1, "shapes": [], "say": "When a pawn moves, the squares it used to guard are gone for good. Look for those holes in your opponent's camp, and put a knight on them." }
+              ]
+            }
+          ],
+          "practice": [
+            {
+              "id": "clear-the-way-to-d5",
+              "title": "Clear the way to d5",
+              "fen": "r4rk1/1p2bppp/p2p1n2/4p3/4P3/2N1B3/PPP2PPP/R4RK1 w - - 0 1",
+              "goal": "knight to d5 in 6",
+              "par": 4,
+              "intro": "d5 is a perfect square for your knight, but the knight on f6 guards it. Black has no light-squared bishop to fight for d5, so remove its last defender and settle there.",
+              "hints": [
+                "Your dark-squared bishop can trade itself for the knight on f6. Which square attacks it?",
+                "Bg5, then Bxf6: once the f6 knight is gone, nothing can challenge a knight on d5."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "good-and-bad-bishops",
+          "title": "Good and bad bishops",
+          "summary": "A bishop hemmed in by its own pawns on its colour is bad; the one with free diagonals is good.",
+          "lessons": [
+            {
+              "id": "french-bad-bishop",
+              "title": "The French bishop",
+              "line": "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 Bd7 b4 cxd4 cxd4 Rc8 Be2 Nge7",
+              "steps": [
+                { "shapes": ["d5:red", "e6:red", "d7:yellow"], "say": "Black's pawns on d5 and e6 stand on light squares and are fixed: White's pawns on d4 and e5 block them. So the bishop on d7, which also moves on light squares, bumps into its own pawns." },
+                { "shapes": ["d5:red", "e6:red", "d7:yellow", "e2:green"], "say": "White's light-squared bishop has no such problem: White's centre pawns are on dark squares. That is a good bishop against a bad one." },
+                { "shapes": ["d7b5:green"], "say": "This is why French players try to trade their bad bishop, often with ...Bb5 or ...b6 and ...Ba6, before it becomes a spectator." },
+                { "shapes": [], "say": "Put your pawns on the opposite colour of your bishop, and try to trade the bishop that your own pawns hem in." }
+              ]
+            }
+          ],
+          "practice": [
+            {
+              "id": "knight-against-bad-bishop",
+              "title": "Knight against bad bishop",
+              "fen": "2b5/5k1p/p3p1p1/1p1pPp2/1P1P1P2/P4NPP/5K2/8 w - - 0 1",
+              "goal": "knight to c5 in 5",
+              "par": 3,
+              "intro": "All of Black's pawns stand on light squares, so the bishop on c8 has almost nothing to do. c5 is an outpost: no black pawn can attack it. Bring your knight there.",
+              "hints": [
+                "The knight can't jump to c5 at once. Find a route through d2 and b3.",
+                "Nd2, Nb3 and Nc5: from c5 the knight eyes a6, e6 and b7, and the bishop can never challenge it."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "open-files",
+          "title": "Open files and the seventh rank",
+          "summary": "Rooks belong on open files; a rook on the seventh rank attacks pawns and hems in the king.",
+          "lessons": [
+            {
+              "id": "rooks-to-the-open-files",
+              "title": "Rooks to the open files",
+              "fen": "r4rk1/pp1nbppp/4p3/8/8/3BPN2/PP3PPP/R4RK1 w - - 0 1",
+              "steps": [
+                { "shapes": ["c1:blue", "d1:blue"], "say": "The c- and d-files have no pawns at all: they are open. Whoever controls them can bring a rook deep into the other camp." },
+                { "moves": ["Rac1"], "shapes": ["c1c7:green"], "say": "Rac1 takes the c-file first, eyeing c7, a square on Black's seventh rank." },
+                { "moves": ["Rfc8", "Rfd1"], "shapes": ["c1:green", "d1:green"], "say": "Black contests the c-file, so White's other rook takes the d-file. Both rooks now work, while Black's a8 rook is still at home." },
+                { "back": 3, "shapes": [], "say": "Find the open files and get your rooks there first. A rook that reaches the seventh rank is often worth more than a pawn." }
+              ]
+            }
+          ],
+          "practice": [
+            {
+              "id": "double-on-the-c-file",
+              "title": "Double on the open file",
+              "fen": "r4rk1/pp2bppp/2n1pn2/8/8/2N1PN2/PP2BPPP/R4RK1 w - - 0 1",
+              "goal": "rooks doubled on the c-file in 6",
+              "par": 4,
+              "intro": "The c-file and the d-file are open. Take the c-file and double your rooks on it before Black does.",
+              "hints": [
+                "A rook to c1 first, then make room for the second rook.",
+                "Rc2 lets the other rook join on c1, or the first rook can step up while the second comes to c1."
+              ]
+            },
+            {
+              "id": "rook-to-the-seventh",
+              "title": "Rook to the seventh",
+              "fen": "3r2k1/pp3ppp/4p3/8/8/4P3/PP3PPP/R5K1 w - - 0 1",
+              "goal": "rook to the 7th in 6",
+              "par": 2,
+              "intro": "The c-file is open and Black's rook is on the d-file. Use the c-file to get your rook to the seventh rank, where Black's pawns are waiting.",
+              "hints": [
+                "Which open file can your rook use to get to the seventh rank?",
+                "Rc1 and then Rc7, before Black's rook gets to c8."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "space",
+          "title": "Space and restriction",
+          "summary": "Pawns that control squares in the other half give your pieces room and cramp your opponent's.",
+          "lessons": [
+            {
+              "id": "the-maroczy-bind",
+              "title": "The Maroczy bind",
+              "line": "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 c4 Bg7 Be3 Nf6 Nc3 O-O Be2 d6 O-O Bd7",
+              "steps": [
+                { "shapes": ["c4:green", "e4:green", "d5:green"], "say": "White's pawns on c4 and e4 grip the d5 square. Black can't easily play ...d5 or ...b5, the moves that would free the position." },
+                { "shapes": ["c4:green", "e4:green", "d6:yellow", "d7:yellow", "c6:yellow"], "say": "Behind them White's pieces have room to move, while Black's pieces sit on the last three ranks, getting in each other's way." },
+                { "moves": ["Nc2"], "shapes": ["c2e3:blue", "d4:yellow"], "say": "Nc2 is typical: with more space, White avoids exchanges, because every trade gives the cramped side more air." },
+                { "back": 1, "shapes": [], "say": "With more space, keep pieces on and limit your opponent's pawn breaks. With less space, look for exchanges and for the pawn break that frees your game." }
+              ]
+            }
+          ],
+          "practice": [
+            {
+              "id": "the-c5-break",
+              "title": "Break with c5",
+              "line": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7",
+              "goal": "play c5 in 8",
+              "par": 5,
+              "intro": "The centre is closed. You have more space on the queenside, and the c4-c5 push opens lines there against Black's d6 pawn. Prepare it and play it.",
+              "hints": [
+                "b4 supports the push and gains even more space.",
+                "Once b4 is in, c5 follows; Nd2 or Ne1 can add another piece behind it."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "worst-piece",
+          "title": "Improving your worst piece",
+          "summary": "When nothing is happening, find your least useful piece and give it a better square.",
+          "lessons": [
+            {
+              "id": "the-carlsbad-knight",
+              "title": "A knight finds work",
+              "line": "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 Be7 e3 c6 Bd3 Nbd7 Qc2 O-O Nf3 Re8 O-O",
+              "steps": [
+                { "shapes": ["d7:yellow"], "say": "Black's knight on d7 does little: it blocks the bishop on c8 and has no good square to go to." },
+                { "moves": ["Nf8"], "shapes": ["f8e6:green", "f8g6:green"], "say": "...Nf8! The knight heads for e6 or g6, guarding the king on the way. It is a slow move, but the position is quiet enough for it." },
+                { "moves": ["Rab1", "Ne6"], "shapes": ["e6:green", "e6d4:yellow", "e6g5:yellow"], "say": "On e6 the knight hits d4 and g5, and the bishop on c8 can now come out. One knight move improved two pieces." },
+                { "back": 3, "shapes": [], "say": "Ask which of your pieces is doing least, and where it would do most. Moving it there is often the best plan in a quiet position." }
+              ]
+            }
+          ],
+          "practice": [
+            {
+              "id": "the-ruy-lopez-knight",
+              "title": "The Ruy Lopez knight",
+              "line": "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Na5 Bc2 c5 d4 Qc7",
+              "goal": "knight to g3 in 5",
+              "par": 3,
+              "intro": "Your knight on b1 is your worst piece, still at home. The classic route in this opening takes it by d2 and f1 to g3, where it eyes f5 and supports the kingside.",
+              "hints": [
+                "Nbd2 first; the bishop on f1 has already moved, so f1 is free.",
+                "Nbd2, Nf1 and Ng3, or Ne3 when the centre needs it."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "prophylaxis",
+          "title": "Prophylaxis",
+          "summary": "Ask what your opponent wants to do, and stop it before it happens.",
+          "lessons": [
+            {
+              "id": "h3-in-the-ruy-lopez",
+              "title": "Why h3?",
+              "line": "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O",
+              "steps": [
+                { "shapes": ["c8g4:red", "f3:red", "d4:yellow"], "say": "White wants to play d4. But Black would answer with ...Bg4, pinning the knight on f3 that has to support d4." },
+                { "moves": ["h3"], "shapes": ["g4:green"], "say": "h3. A quiet move that answers Black's idea before it comes: the bishop can no longer use g4, and d4 can follow." },
+                { "back": 1, "shapes": [], "say": "Before each move, ask what your opponent would play if it were their turn. If the answer is strong, prevent it." }
+              ]
+            }
+          ],
+          "practice": [
+            {
+              "id": "meet-the-minority-attack",
+              "title": "Meet the minority attack",
+              "line": "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 Be7 e3 c6 Bd3 Nbd7 Qc2 O-O Nf3 Re8 O-O Nf8 Rab1 g6 b4",
+              "goal": "hold the balance in 12",
+              "par": 12,
+              "intro": "White is coming with b4-b5 to break up your queenside pawns. Prepare for it, keep your pawns healthy and your pieces active, and hold the balance.",
+              "hints": [
+                "...a6 means that after b5 you can recapture with a pawn and keep your structure.",
+                "Your knight can go to e6 and your pieces to the kingside, where your play is."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "minority-attack",
+          "title": "The minority attack",
+          "summary": "Two pawns can attack three: push the b-pawn to break up your opponent's queenside.",
+          "lessons": [
+            {
+              "id": "carlsbad",
+              "title": "The Carlsbad structure",
+              "line": "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 Be7 e3 c6 Bd3 Nbd7 Qc2 O-O Nf3 Re8 O-O Nf8",
+              "steps": [
+                { "shapes": ["a2:blue", "b2:blue", "a7:yellow", "b7:yellow", "c6:yellow"], "say": "On the queenside White has two pawns against three. It sounds like the wrong side to attack, but that is exactly the plan." },
+                { "moves": ["Rab1"], "shapes": ["b1b5:green"], "say": "Rab1 supports the advance of the b-pawn." },
+                { "moves": ["g6", "b4"], "shapes": ["b4b5:green", "c6:red"], "say": "b4, and next b5. When the pawns meet, Black must accept a weak c-pawn or an isolated d-pawn." },
+                { "back": 3, "shapes": [], "say": "The minority attack doesn't win material at once. It creates a weakness that you can attack for the rest of the game." }
+              ]
+            }
+          ],
+          "practice": [
+            {
+              "id": "push-the-b-pawn",
+              "title": "Push the b-pawn",
+              "line": "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 Be7 e3 c6 Bd3 Nbd7 Qc2 O-O Nf3 Re8 O-O Nf8",
+              "goal": "play b5 in 8",
+              "par": 4,
+              "intro": "Carry out the minority attack: support the b-pawn and push it to b5 against Black's c6 pawn, without letting Black's kingside play get going.",
+              "hints": [
+                "Rab1 first, so the rook backs up the pawn.",
+                "b4, then b5. If Black plays ...a6, a4 prepares it."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "isolated-queen-pawn",
+          "title": "The isolated queen's pawn",
+          "summary": "With the isolated pawn: activity, attack and the d5 break. Against it: blockade and trade pieces.",
+          "lessons": [
+            {
+              "id": "playing-with-the-iqp",
+              "title": "Playing with the isolated pawn",
+              "line": "e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Nf3 Be7 cxd5 Nxd5 Bd3 Nc6 O-O O-O Re1 Bf6",
+              "steps": [
+                { "shapes": ["d4:yellow"], "say": "This time White has the isolated pawn on d4. In an endgame it would be a weakness, but now it gives White space and two strong squares, e5 and c5." },
+                { "shapes": ["e5:green", "f3e5:green", "d3h7:green"], "say": "White's pieces aim at Black's king: a knight can jump to e5, and the bishop on d3 looks at h7." },
+                { "shapes": ["d4d5:green"], "say": "And the d4-d5 break can open the centre at the right moment, when White's pieces are ready." },
+                { "shapes": [], "say": "With the isolated pawn, play actively and avoid trades. Against it, blockade the square in front and exchange pieces: every trade brings the endgame closer." }
+              ]
+            }
+          ],
+          "practice": [
+            {
+              "id": "defend-against-the-iqp",
+              "title": "Defend against the isolated pawn",
+              "line": "e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Nf3 Be7 cxd5 Nxd5 Bd3 Nc6 O-O O-O Re1",
+              "goal": "hold the balance in 12",
+              "par": 12,
+              "intro": "White has the isolated pawn and active pieces. Keep your knight on d5, trade pieces when you can and don't let White's attack get going.",
+              "hints": [
+                "...Bf6 puts pressure on d4 and guards the kingside.",
+                "Trades help you: the fewer pieces there are, the weaker the d4 pawn becomes."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "good-exchanges",
+          "title": "Good exchanges",
+          "summary": "Trade the opponent's best piece, keep your own, and steer the game towards endings you like.",
+          "lessons": [
+            {
+              "id": "trade-their-best-piece",
+              "title": "Trade their best piece",
+              "line": "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6",
+              "steps": [
+                { "shapes": ["g7:red", "g7a1:red"], "say": "Black's bishop on g7 is the best piece on the board: it guards the king and aims down the long diagonal at White's queenside." },
+                { "moves": ["Bh6"], "shapes": ["h6g7:green"], "say": "Bh6 offers to trade it. White's bishop on e3 does less than Black's bishop on g7, so the trade favours White." },
+                { "moves": ["Bxh6", "Qxh6"], "shapes": ["h6:green", "g7:red"], "say": "After the trade the dark squares around Black's king are weaker, and White's queen is already on h6." },
+                { "back": 3, "shapes": [], "say": "Before you trade, compare the pieces: give up the one that does less, and take off the one that does more." }
+              ]
+            }
+          ],
+          "practice": [
+            {
+              "id": "trade-the-dragon-bishop",
+              "title": "Trade the Dragon bishop",
+              "line": "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6",
+              "goal": "trade the dark-squared bishops in 4",
+              "par": 2,
+              "intro": "Black's bishop on g7 is the soul of the Dragon. Trade it off with your own dark-squared bishop.",
+              "hints": [
+                "Your bishop on e3 can offer the trade from h6.",
+                "Bh6: if Black takes, recapture with the queen; if not, take on g7 yourself."
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "structures": [
+    { "id": "carlsbad", "title": "Carlsbad structure", "side": "white", "line": "d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 Be7 e3 c6 Bd3 Nbd7 Qc2 O-O Nf3 Re8 O-O Nf8", "summary": "Play the minority attack with the b-pawn." },
+    { "id": "iqp", "title": "Isolated queen's pawn", "side": "white", "line": "e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Nf3 Be7 cxd5 Nxd5 Bd3 Nc6 O-O O-O Re1 Bf6", "summary": "Use the space and activity the d4 pawn gives you." },
+    { "id": "maroczy", "title": "Maroczy bind", "side": "white", "line": "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 c4 Bg7 Be3 Nf6 Nc3 O-O Be2 d6 O-O Bd7", "summary": "Keep the grip on d5 and squeeze." },
+    { "id": "french-chain", "title": "French pawn chain", "side": "black", "line": "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 Bd7 b4 cxd4 cxd4 Rc8 Be2 Nge7 O-O", "summary": "Attack the base of White's chain and solve the bad bishop." },
+    { "id": "kid-chain", "title": "King's Indian chain", "side": "white", "line": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7", "summary": "Play on the queenside, where your space is." },
+    { "id": "hedgehog", "title": "Hedgehog", "side": "black", "line": "c4 c5 Nf3 Nf6 g3 b6 Bg2 Bb7 O-O e6 Nc3 Be7 d4 cxd4 Qxd4 d6 Rd1 a6 b3 Nbd7 e4 Qc7 Bb2 O-O Ba3", "summary": "Stay compact and wait for the ...b5 or ...d5 break." }
+  ]
+}

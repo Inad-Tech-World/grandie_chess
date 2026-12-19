@@ -8,6 +8,7 @@ pub mod chat;
 pub mod engine;
 pub mod facts;
 pub mod narrate;
+pub mod positional;
 pub mod script;
 
 use serde::{Deserialize, Serialize};

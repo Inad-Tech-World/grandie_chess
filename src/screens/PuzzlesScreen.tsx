@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Anchor, Badge, Button, Card, Group, Progress, SegmentedControl, Select, Skeleton, Stack, Text, Title } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { IconBulb, IconCheck, IconDownload, IconPlayerTrackNext, IconRefresh, IconX } from "@tabler/icons-react";
+import { IconBulb, IconCalendarCheck, IconCheck, IconDownload, IconPlayerTrackNext, IconRefresh, IconX } from "@tabler/icons-react";
 import { Board, useBoardSize, type Arrow } from "../board/Board";
 import { EMPTY_FEN } from "../layout/Loading";
-import { commands, events, notifyError, unwrap, type ImportProgress, type Puzzle, type PuzzleInfo, type Side } from "../lib/api";
+import { commands, events, notifyError, unwrap, type DailySet, type ImportProgress, type Puzzle, type PuzzleInfo, type Side } from "../lib/api";
+import { useApp } from "../stores/app";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 import { usePositionInfo } from "../lib/usePositionInfo";
@@ -21,7 +22,17 @@ import { useCoachBoard } from "../coach/useCoachBoard";
 import { IconSchool } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 
-type Status = "loading" | "opponent" | "solving" | "wrong" | "solved" | "failed" | "revealing";
+type Status = "loading" | "opponent" | "solving" | "wrong" | "solved" | "failed" | "revealing" | "complete";
+type PuzzleMode = "daily" | "puzzles" | "mistakes";
+
+/** The mode the Puzzles screen opens in next (from the welcome screen). */
+let pendingMode: PuzzleMode | null = null;
+
+/** Open the Puzzles screen on today's set or on free training. */
+export function openPuzzles(mode: "daily" | "puzzles") {
+  pendingMode = mode;
+  useApp.getState().setSection("puzzles");
+}
 
 /** "mateIn2" → "Mate in 2", "hangingPiece" → "Hanging piece". */
 export function themeLabel(t: string): string {
@@ -30,29 +41,59 @@ export function themeLabel(t: string): string {
 }
 
 export function PuzzlesScreen() {
-  const [mode, setMode] = useState<"puzzles" | "mistakes">("puzzles");
+  const [mode, setMode] = useState<PuzzleMode>(() => pendingMode ?? "puzzles");
   const [due, setDue] = useState<number | null>(null);
+  const [daily, setDaily] = useState<DailySet | null>(null);
+  useEffect(() => {
+    pendingMode = null;
+  }, []);
+  const refreshDaily = useCallback(() => {
+    void commands.puzzlesDaily().then((r) => r.status === "ok" && setDaily(r.data));
+  }, []);
   useEffect(() => {
     void commands.mistakesStats().then((r) => r.status === "ok" && setDue(r.data.due));
-  }, [mode]);
+    refreshDaily();
+  }, [mode, refreshDaily]);
+  const left = daily ? daily.puzzles.length - daily.attempted.length : 0;
   const modeSwitch = (
     <SegmentedControl
       size="xs"
       value={mode}
-      onChange={(v) => setMode(v as "puzzles" | "mistakes")}
+      onChange={(v) => setMode(v as PuzzleMode)}
       data={[
+        ...(daily ? [{ value: "daily", label: left > 0 ? `Today (${left} left)` : "Today ✓" }] : []),
         { value: "puzzles", label: "Puzzles" },
         { value: "mistakes", label: due ? `My mistakes (${due})` : "My mistakes" },
       ]}
       aria-label="Training mode"
     />
   );
-  return mode === "mistakes" ? <MistakesTrainer modeSwitch={modeSwitch} /> : <PuzzleTrainer modeSwitch={modeSwitch} />;
+  if (mode === "mistakes") return <MistakesTrainer modeSwitch={modeSwitch} />;
+  return (
+    <PuzzleTrainer
+      key={mode}
+      modeSwitch={modeSwitch}
+      daily={mode === "daily"}
+      onDailyChange={setDaily}
+      onFreeTraining={() => setMode("puzzles")}
+    />
+  );
 }
 
 const COACH = "puzzles";
 
-function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
+function PuzzleTrainer({
+  modeSwitch,
+  daily = false,
+  onDailyChange,
+  onFreeTraining,
+}: {
+  modeSwitch: ReactNode;
+  /** Today's set instead of free training. */
+  daily?: boolean;
+  onDailyChange?: (set: DailySet | null) => void;
+  onFreeTraining?: () => void;
+}) {
   const settings = useSettings((s) => s.settings);
   const coachBoard = useCoachBoard(COACH);
   const explaining = useCoachLoading(COACH);
@@ -70,6 +111,7 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
   const [arrows, setArrows] = useState<Arrow[]>([]);
   const [importing, setImporting] = useState<ImportProgress | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [set, setSet] = useState<DailySet | null>(null);
   const recorded = useRef(false);
   // Bumped whenever a new puzzle starts (or the screen closes): async steps of
   // an older puzzle check it and stop instead of touching the new one.
@@ -118,9 +160,22 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
     useCoach.getState().stop();
     recorded.current = false;
     try {
-      const offset = { easier: -200, normal: 0, harder: 200 }[difficulty];
-      const target = offset && info ? (info.rating.rating ?? 1500) + offset : null;
-      const p = await unwrap(commands.puzzleNext(theme, target));
+      let p: Puzzle | null;
+      if (daily) {
+        const today = await unwrap(commands.puzzlesDaily());
+        if (generation.current !== gen) return;
+        setSet(today);
+        onDailyChange?.(today);
+        p = today?.puzzles.find((x) => !today.attempted.includes(x.id)) ?? null;
+        if (today && !p) {
+          setStatus("complete");
+          return;
+        }
+      } else {
+        const offset = { easier: -200, normal: 0, harder: 200 }[difficulty];
+        const target = offset && info ? (info.rating.rating ?? 1500) + offset : null;
+        p = await unwrap(commands.puzzleNext(theme, target));
+      }
       if (generation.current !== gen) return;
       if (!p) {
         notifyError("No puzzle found", "Try another theme.");
@@ -137,7 +192,7 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
     } catch (e) {
       if (generation.current === gen) notifyError("Could not load a puzzle", e);
     }
-  }, [theme, difficulty, info, apply]);
+  }, [theme, difficulty, info, apply, daily, onDailyChange]);
 
   useEffect(() => {
     if (info && info.count > 0 && !puzzle) void load();
@@ -150,6 +205,7 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
     if (r.status === "ok") {
       setDelta(Math.round((r.data.after.rating ?? 0) - (r.data.before.rating ?? 0)));
       void refreshInfo();
+      if (daily) void commands.puzzlesDaily().then((d) => d.status === "ok" && (setSet(d.data), onDailyChange?.(d.data)));
     } else {
       notifyError("The result wasn't saved", r.error);
     }
@@ -312,7 +368,9 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
     solved: "Solved!",
     failed: "Puzzle over",
     revealing: "Showing the solution…",
+    complete: set ? `Today's set is done: ${set.solved.length} of ${set.puzzles.length} solved. A new set comes tomorrow.` : "Today's set is done.",
   };
+  const setPosition = set && puzzle ? set.puzzles.findIndex((x) => x.id === puzzle.id) + 1 : 0;
 
   return (
     <div className="workspace">
@@ -367,38 +425,61 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
             )}
           </Group>
         </div>
-        <Select
-          placeholder="All themes"
-          clearable
-          searchable
-          data={themes}
-          value={theme}
-          onChange={(v) => {
-            generation.current++;
-            setTheme(v);
-            setPuzzle(null);
-          }}
-          aria-label="Puzzle theme"
-        />
-        <SegmentedControl
-          size="xs"
-          value={difficulty}
-          onChange={(v) => {
-            generation.current++;
-            setDifficulty(v as "easier" | "normal" | "harder");
-            setPuzzle(null);
-          }}
-          data={[
-            { value: "easier", label: "Easier" },
-            { value: "normal", label: "At my level" },
-            { value: "harder", label: "Harder" },
-          ]}
-          aria-label="Difficulty"
-        />
+        {daily && set && (
+          <div className="panel" style={{ padding: 12 }}>
+            <Group justify="space-between" mb={4}>
+              <Group gap={6}>
+                <IconCalendarCheck size={16} />
+                <Text size="sm" fw={600}>
+                  Today's set
+                </Text>
+              </Group>
+              <Text size="xs" c="dimmed" className="tabular">
+                {status === "complete" ? `${set.puzzles.length} of ${set.puzzles.length}` : `${Math.max(setPosition, 1)} of ${set.puzzles.length}`}
+              </Text>
+            </Group>
+            <Progress value={(set.attempted.length / Math.max(1, set.puzzles.length)) * 100} size="xs" mb={6} aria-label="Today's progress" />
+            <Text size="xs" c="dimmed">
+              Picked for today from {set.themes.map((t) => themeLabel(t).toLowerCase()).join(" and ")}.
+            </Text>
+          </div>
+        )}
+        {!daily && (
+          <>
+            <Select
+              placeholder="All themes"
+              clearable
+              searchable
+              data={themes}
+              value={theme}
+              onChange={(v) => {
+                generation.current++;
+                setTheme(v);
+                setPuzzle(null);
+              }}
+              aria-label="Puzzle theme"
+            />
+            <SegmentedControl
+              size="xs"
+              value={difficulty}
+              onChange={(v) => {
+                generation.current++;
+                setDifficulty(v as "easier" | "normal" | "harder");
+                setPuzzle(null);
+              }}
+              data={[
+                { value: "easier", label: "Easier" },
+                { value: "normal", label: "At my level" },
+                { value: "harder", label: "Harder" },
+              ]}
+              aria-label="Difficulty"
+            />
+          </>
+        )}
         <Alert
           variant="light"
-          color={status === "solved" ? "green" : status === "wrong" || status === "failed" ? "orange" : "blue"}
-          icon={status === "solved" ? <IconCheck size={18} /> : status === "wrong" ? <IconX size={18} /> : undefined}
+          color={status === "solved" || status === "complete" ? "green" : status === "wrong" || status === "failed" ? "orange" : "blue"}
+          icon={status === "solved" || status === "complete" ? <IconCheck size={18} /> : status === "wrong" ? <IconX size={18} /> : undefined}
           aria-live="polite"
         >
           {statusText[status]}
@@ -433,7 +514,11 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
           </div>
         )}
         <Group grow gap={8}>
-          {!done ? (
+          {status === "complete" ? (
+            <Button leftSection={<IconPlayerTrackNext size={16} />} onClick={onFreeTraining}>
+              Keep training
+            </Button>
+          ) : !done ? (
             <>
               <Button variant="default" leftSection={<IconBulb size={16} />} onClick={hint} disabled={status !== "solving" && status !== "wrong"}>
                 Hint
@@ -449,7 +534,7 @@ function PuzzleTrainer({ modeSwitch }: { modeSwitch: ReactNode }) {
             </>
           ) : (
             <Button leftSection={<IconPlayerTrackNext size={16} />} onClick={() => void load()}>
-              Next puzzle
+              {daily && set && set.attempted.length >= set.puzzles.length ? "Finish the set" : "Next puzzle"}
             </Button>
           )}
         </Group>

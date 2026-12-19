@@ -6,7 +6,7 @@ import { newId, useApp } from "../stores/app";
 import { usePlay } from "../stores/play";
 
 /** A Maia level a little above the learner's estimated strength. */
-async function opponentFor(): Promise<OpponentLevel> {
+export async function opponentFor(): Promise<OpponentLevel> {
   const levels = (await commands.levelsList()).filter((l) => l.kind === "maia");
   const summary = await commands.progressSummary();
   const strength = summary.status === "ok" ? summary.data.strength[summary.data.strength.length - 1]?.rating : undefined;
@@ -24,4 +24,15 @@ export async function playOut(courseId: number, courseName: string, side: Side):
   usePlay.getState().setSnapshot(snap);
   usePlay.getState().setCoachMode(snap.sessionId, "mistakes");
   useApp.getState().openTab({ id: newId("tab"), kind: "play", sessionId: snap.sessionId, title: `${courseName} vs ${opponent.name}` });
+}
+
+/** A game from one of the style track's structures, with the positional
+ *  coach watching (and its Plan button). */
+export async function playStructure(fen: string, title: string, side: Side, opponent: OpponentLevel): Promise<void> {
+  const missing = await unwrap(commands.playMissingNetworks(opponent.id));
+  if (missing.length) throw new Error(`${opponent.name} isn't downloaded yet. Start a game against it once from Play to download it.`);
+  const snap = await unwrap(commands.playStart({ opponent: opponent.id, userSide: side, timeControl: null, startFen: fen, allowTakebacks: true, book: null }));
+  usePlay.getState().setSnapshot(snap);
+  usePlay.getState().setCoachMode(snap.sessionId, "positional");
+  useApp.getState().openTab({ id: newId("tab"), kind: "play", sessionId: snap.sessionId, title: `${title} vs ${opponent.name}` });
 }

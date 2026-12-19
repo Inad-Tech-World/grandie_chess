@@ -867,6 +867,19 @@ const MOCK_PUZZLE = {
   opening: null,
 };
 const puzzleAttempts: { solved: boolean; rating: number }[] = [];
+/** Today's set: the mock puzzle under five ids, and how each went. */
+const DAILY_IDS = ["0000D", "0000E", "0000F", "0000G", "0000H"];
+const dailyResults = new Map<string, boolean>();
+const dailySet = () =>
+  puzzleCount === 0
+    ? null
+    : {
+        day: "2026-12-18",
+        themes: ["fork", "pin"],
+        puzzles: DAILY_IDS.map((id) => ({ ...MOCK_PUZZLE, id, themes: [...MOCK_PUZZLE.themes, "fork"] })),
+        attempted: DAILY_IDS.filter((id) => dailyResults.has(id)),
+        solved: DAILY_IDS.filter((id) => dailyResults.get(id) === true),
+      };
 
 Object.assign(handlers, {
   puzzles_info: () => ({ count: puzzleCount, rating: puzzleRating }),
@@ -890,7 +903,28 @@ Object.assign(handlers, {
     const last = index === MOCK_PUZZLE.moves.length - 1;
     return { correct, reply: correct && !last ? MOCK_PUZZLE.moves[index + 1] : null, done: correct && last };
   },
+  puzzles_daily: () => dailySet(),
+  home_overview: () => ({
+    puzzleCount,
+    puzzleRating: puzzleRating.rating,
+    puzzleAttempts: puzzleAttempts.length,
+    puzzleWeek: {
+      change: puzzleAttempts.length ? puzzleRating.rating - 1500 : 0,
+      attempts30d: puzzleAttempts.length,
+      solved30d: puzzleAttempts.filter((p) => p.solved).length,
+    },
+    streak: { days: puzzleAttempts.length ? 1 : 0, trainedToday: puzzleAttempts.length > 0 },
+    openingsDue: [],
+    repertoireDue: 0,
+    repertoireNew: 0,
+    repertoireMoves: 0,
+    endgamesTotal: 19,
+    endgamesSolved: 0,
+    courses: 0,
+    books: 0,
+  }),
   puzzle_finish: (a: Record<string, unknown>) => {
+    if (DAILY_IDS.includes(a.puzzleId as string) && !dailyResults.has(a.puzzleId as string)) dailyResults.set(a.puzzleId as string, a.solved as boolean);
     const before = { ...puzzleRating };
     puzzleRating = { ...puzzleRating, rating: puzzleRating.rating + (a.solved ? 12 : -12), deviation: 300 };
     puzzleAttempts.push({ solved: a.solved as boolean, rating: puzzleRating.rating });

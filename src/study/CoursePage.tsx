@@ -30,7 +30,7 @@ export function CoursePage({ courseId }: { courseId: number }) {
 
   if (!view) {
     return (
-      <div className="screen" style={{ maxWidth: 980 }}>
+      <div className="screen">
         <Skeleton height={28} width={260} mb="md" />
         <Skeleton height={200} />
       </div>
@@ -73,7 +73,7 @@ export function CoursePage({ courseId }: { courseId: number }) {
   }
 
   return (
-    <div className="screen" style={{ maxWidth: 980 }}>
+    <div className="screen">
       <Button variant="subtle" size="xs" leftSection={<IconArrowLeft size={14} />} onClick={() => go({ kind: "openings" })} mb="xs">
         Openings
       </Button>

@@ -10,6 +10,10 @@ import { EndgameList } from "../study/EndgameList";
 import { PracticeBoard } from "../study/PracticeBoard";
 import { TacticsHome } from "../study/TacticsHome";
 import { TacticsLesson } from "../study/TacticsLesson";
+import { StyleHome } from "../study/StyleHome";
+import { StyleUnit } from "../study/StyleUnit";
+import { StyleLesson } from "../study/StyleLesson";
+import { FindPlan } from "../study/FindPlan";
 
 export function StudyScreen() {
   const view = useStudy((s) => s.view);
@@ -17,7 +21,7 @@ export function StudyScreen() {
     case "home":
       return <StudyHome />;
     case "openings":
-      return <OpeningCatalog />;
+      return <OpeningCatalog key={view.style ?? "all"} initialStyle={view.style ?? null} />;
     case "course":
       return <CoursePage key={view.courseId} courseId={view.courseId} />;
     case "lesson":
@@ -32,5 +36,13 @@ export function StudyScreen() {
       return <TacticsHome track={view.track} />;
     case "tacticsLesson":
       return <TacticsLesson key={`${view.theme}-${view.openingTags?.join()}`} theme={view.theme} title={view.title} openingTags={view.openingTags} back={view.back} />;
+    case "style":
+      return <StyleHome key={view.styleId} styleId={view.styleId} />;
+    case "styleUnit":
+      return <StyleUnit key={`${view.styleId}-${view.unitId}`} styleId={view.styleId} unitId={view.unitId} />;
+    case "styleLesson":
+      return <StyleLesson key={`${view.unitId}-${view.lessonId}`} styleId={view.styleId} unitId={view.unitId} lessonId={view.lessonId} title={view.title} />;
+    case "findPlan":
+      return <FindPlan key={view.styleId} styleId={view.styleId} />;
   }
 }

@@ -13,6 +13,7 @@ pub mod coach;
 pub mod db;
 pub mod engines;
 pub mod files;
+pub mod home;
 pub mod masters;
 pub mod play;
 pub mod review;

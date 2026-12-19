@@ -21,7 +21,7 @@ export function TacticsHome({ track }: { track: "middlegame" | "endgame" }) {
   const list = (themes ?? []).filter((t) => t.theme.track === track);
   const noPuzzles = themes !== null && themes.every((t) => t.available === 0);
   return (
-    <div className="screen" style={{ maxWidth: 1080 }}>
+    <div className="screen screen-wide">
       <Button variant="subtle" size="xs" leftSection={<IconArrowLeft size={14} />} onClick={() => go({ kind: "home" })} mb="xs">
         Study
       </Button>
@@ -45,13 +45,13 @@ export function TacticsHome({ track }: { track: "middlegame" | "endgame" }) {
         </Card>
       )}
       {themes === null ? (
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3, xl: 4 }} spacing="sm">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} height={110} radius="md" />
           ))}
         </SimpleGrid>
       ) : (
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3, xl: 4 }} spacing="sm">
           {list.map((t) => {
             const accuracy = t.attempts ? Math.round((t.solved / t.attempts) * 100) : null;
             return (

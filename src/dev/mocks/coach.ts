@@ -148,7 +148,26 @@ export function install(register: Register, h: MockHelpers) {
       winBefore: 55,
       winAfter: cls === "mistake" ? 38 : 55,
       bestSan: cls === "mistake" ? h.apply(fenBefore, someMove(h, fenBefore, played)!).san : null,
-      script: cls === "mistake" || a.alwaysExplain ? explainScript(h, fenBefore, (a.lastMoveBefore as string | null) ?? null, played, after, played) : null,
+      script:
+        cls === "mistake" || a.alwaysExplain
+          ? explainScript(h, fenBefore, (a.lastMoveBefore as string | null) ?? null, played, after, played)
+          : a.lens === "positional"
+            ? {
+                id: `positional-${Date.now()}`,
+                coachId: "stockfish",
+                title: "Positionally",
+                startFen: after,
+                startLastMove: played,
+                returnFen: after,
+                returnLastMove: played,
+                steps: [
+                  { type: "reset", fen: after, lastMove: played },
+                  { type: "say", id: "pos0", role: "idea", text: "More space: your pawns now control more squares in the other half." },
+                ],
+                aiNarrated: false,
+                notice: null,
+              }
+            : null,
     };
     return verdict;
   });

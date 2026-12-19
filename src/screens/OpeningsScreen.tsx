@@ -15,15 +15,28 @@ import { ExplorerPanel, type ExplorerSource } from "../openings/ExplorerPanel";
 import { TrainPanel } from "../openings/TrainPanel";
 import { moveNumber } from "../lib/format";
 import { withBusy } from "../stores/busy";
+import { useApp } from "../stores/app";
 
 type Mode = "explore" | "build" | "train";
+
+/** The mode the Openings screen opens in next (from the welcome screen). */
+let pendingMode: Mode | null = null;
+
+/** Open the Openings screen, for example straight on the repertoire drill. */
+export function openOpenings(mode: Mode) {
+  pendingMode = mode;
+  useApp.getState().setSection("openings");
+}
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 
 export function OpeningsScreen() {
   const settings = useSettings((s) => s.settings);
-  const [mode, setMode] = useState<Mode>("explore");
+  const [mode, setMode] = useState<Mode>(() => pendingMode ?? "explore");
+  useEffect(() => {
+    pendingMode = null;
+  }, []);
   const [color, setColor] = useState<Side>("white");
   const [line, setLine] = useState<AppliedMove[]>([]);
   const [cursor, setCursor] = useState(0);

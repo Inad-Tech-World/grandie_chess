@@ -354,6 +354,16 @@ const MIGRATIONS: &[&str] = &[
         fetched_at INTEGER NOT NULL
     );
     "#,
+    // 8: the daily puzzle set, chosen once per local day
+    r#"
+    CREATE TABLE daily_puzzles (
+        day TEXT PRIMARY KEY,
+        -- Space-separated puzzle ids and the themes they were chosen for.
+        ids TEXT NOT NULL,
+        themes TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    );
+    "#,
 ];
 
 /// Work a migration's SQL can't do, run in the same transaction.

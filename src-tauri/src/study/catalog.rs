@@ -6,6 +6,18 @@ use specta::Type;
 use crate::error::{Error, Result};
 use crate::game::position::{parse_san, uci_of, Side, START_FEN};
 
+/// The kind of game an opening leads to, for the play-style coach.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum OpeningStyle {
+    /// Structure, manoeuvres and slow plans.
+    Positional,
+    /// Open lines, initiative, gambits and imbalances.
+    Dynamic,
+    #[default]
+    Universal,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogOpening {
@@ -21,6 +33,8 @@ pub struct CatalogOpening {
     #[serde(default)]
     pub plan: Vec<String>,
     pub summary: String,
+    #[serde(default)]
+    pub style: OpeningStyle,
 }
 
 #[derive(Deserialize)]
@@ -56,7 +70,10 @@ mod tests {
     #[test]
     fn every_opening_is_legal_and_named() {
         let all = openings();
-        assert!(all.len() >= 35);
+        assert!(all.len() >= 85, "{} openings", all.len());
+        for style in [OpeningStyle::Positional, OpeningStyle::Dynamic, OpeningStyle::Universal] {
+            assert!(all.iter().filter(|o| o.style == style).count() >= 15, "few {style:?} openings");
+        }
         let mut ids = std::collections::HashSet::new();
         for o in &all {
             assert!(ids.insert(o.id.clone()), "duplicate id {}", o.id);

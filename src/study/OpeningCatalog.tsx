@@ -4,8 +4,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, Group, Loader, Modal, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Title } from "@mantine/core";
-import { IconArrowLeft, IconChevronRight } from "@tabler/icons-react";
-import { commands, events, notifyError, unwrap, type CatalogOpening, type CourseInfo, type Side } from "../lib/api";
+import { IconArrowLeft, IconChevronRight, IconSearch } from "@tabler/icons-react";
+import { commands, events, notifyError, unwrap, type CatalogOpening, type CourseInfo, type OpeningStyle, type Side } from "../lib/api";
 import { START_FEN } from "../lib/tree";
 import { newId } from "../stores/app";
 import { useStudy } from "./store";
@@ -20,8 +20,31 @@ interface Building {
 /** About how many positions a course looks up, for the progress bar. */
 const EXPECTED_POSITIONS = 80;
 
-export function OpeningCatalog() {
+export const STYLE_LABEL: Record<OpeningStyle, string> = { positional: "Positional", dynamic: "Dynamic", universal: "Universal" };
+const STYLE_COLOR: Record<OpeningStyle, string> = { positional: "teal", dynamic: "orange", universal: "gray" };
+
+/** The opening's style as a small badge. */
+export function StyleBadge({ style }: { style: OpeningStyle }) {
+  return (
+    <Badge size="xs" variant="light" color={STYLE_COLOR[style]}>
+      {STYLE_LABEL[style]}
+    </Badge>
+  );
+}
+
+/** Lower case, without accents or move numbers, for searching. */
+function fold(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\d+\.(\.\.)?/g, " ")
+    .toLowerCase();
+}
+
+export function OpeningCatalog({ initialStyle = null }: { initialStyle?: OpeningStyle | null }) {
   const go = useStudy((s) => s.go);
+  const [query, setQuery] = useState("");
+  const [style, setStyle] = useState<OpeningStyle | "all">(initialStyle ?? "all");
   const [openings, setOpenings] = useState<CatalogOpening[]>([]);
   const [courses, setCourses] = useState<CourseInfo[] | null>(null);
   const [building, setBuilding] = useState<Building | null>(null);
@@ -41,10 +64,17 @@ export function OpeningCatalog() {
   }, []);
 
   const groups = useMemo(() => {
+    const words = fold(query).split(/\s+/).filter(Boolean);
     const out = new Map<string, CatalogOpening[]>();
-    for (const o of openings) out.set(o.group, [...(out.get(o.group) ?? []), o]);
+    for (const o of openings) {
+      if (style !== "all" && (o.style ?? "universal") !== style) continue;
+      const text = fold(`${o.name} ${o.moves} ${o.group}`);
+      if (!words.every((w) => text.includes(w))) continue;
+      out.set(o.group, [...(out.get(o.group) ?? []), o]);
+    }
     return [...out.entries()];
-  }, [openings]);
+  }, [openings, query, style]);
+  const shown = groups.reduce((n, [, list]) => n + list.length, 0);
   const courseFor = (o: CatalogOpening) => courses?.find((c) => c.openingId === o.id && c.side === o.side);
 
   async function build(name: string, run: (job: string) => Promise<number>) {
@@ -75,7 +105,7 @@ export function OpeningCatalog() {
   }
 
   return (
-    <div className="screen" style={{ maxWidth: 1080 }}>
+    <div className="screen screen-wide">
       <Button variant="subtle" size="xs" leftSection={<IconArrowLeft size={14} />} onClick={() => go({ kind: "home" })} mb="xs">
         Study
       </Button>
@@ -116,17 +146,54 @@ export function OpeningCatalog() {
         </>
       )}
 
+      <Group gap="sm" mb="md" align="flex-end" wrap="wrap">
+        <TextInput
+          style={{ flex: 1, minWidth: 220 }}
+          leftSection={<IconSearch size={15} />}
+          placeholder="Search by name or moves, for example Sicilian or d4 Nf6"
+          value={query}
+          onChange={(e) => setQuery(e.currentTarget.value)}
+          aria-label="Search openings"
+        />
+        <SegmentedControl
+          value={style}
+          onChange={(v) => setStyle(v as OpeningStyle | "all")}
+          aria-label="Style"
+          data={[
+            { value: "all", label: "All" },
+            { value: "positional", label: "Positional" },
+            { value: "dynamic", label: "Dynamic" },
+            { value: "universal", label: "Universal" },
+          ]}
+        />
+      </Group>
+      {openings.length > 0 && (
+        <Text size="xs" c="dimmed" mb="sm">
+          {shown === openings.length ? `${openings.length} openings` : `${shown} of ${openings.length} openings`}
+          {style === "positional" && " · Positional openings lead to games about structure, outposts and slow plans."}
+          {style === "dynamic" && " · Dynamic openings lead to open lines, gambits and the initiative."}
+        </Text>
+      )}
+      {openings.length > 0 && shown === 0 && (
+        <Text size="sm" c="dimmed" mb="lg">
+          No opening matches. Try another word, or build a course from a line of your own below.
+        </Text>
+      )}
+
       {groups.map(([group, list]) => (
         <div key={group}>
           <Text fw={600} mb="xs">
             {group}
           </Text>
-          <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm" mb="lg">
+          <SimpleGrid cols={{ base: 1, sm: 2, lg: 3, xl: 4 }} spacing="sm" mb="lg">
             {list.map((o) => {
               const existing = courseFor(o);
               return (
                 <Card key={o.id} withBorder radius="md" padding="md" className="study-opening">
-                  <Text fw={600}>{o.name}</Text>
+                  <Group justify="space-between" align="flex-start" gap={6} wrap="nowrap">
+                    <Text fw={600}>{o.name}</Text>
+                    <StyleBadge style={o.style ?? "universal"} />
+                  </Group>
                   <Text size="xs" c="dimmed" mb={4}>
                     {o.moves}
                   </Text>

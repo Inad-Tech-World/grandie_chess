@@ -75,6 +75,34 @@ export const commands = {
 	/**  Import a public Lichess study by its link; returns the new courses. */
 	studyImport: (url: string) => typedError<number[], ErrorPayload>(__TAURI_INVOKE("study_import", { url })),
 	studyOverview: () => typedError<StudyOverview, ErrorPayload>(__TAURI_INVOKE("study_overview")),
+	/**  The play styles with their units, practice positions and structures. */
+	studyStyles: () => typedError<PlayStyle[], ErrorPayload>(__TAURI_INVOKE("study_styles")),
+	/**  A style lesson as a coach script, in Grandie's own words. */
+	studyStyleLesson: (style: string, unit: string, lesson: string) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("study_style_lesson", { style, unit, lesson })),
+	/**  The positional masters and how many of their games the library holds. */
+	studyPlanSources: () => typedError<PlanSource[], ErrorPayload>(__TAURI_INVOKE("study_plan_sources")),
+	/**
+	 *  A quiet moment from a positional master's game, where the position is
+	 *  still open (the master's side has 25 to 85 % by the engine). `None` when
+	 *  the library has no such games.
+	 */
+	studyPlanMoment: (exclude: string[]) => typedError<{
+	/**  "game:ply", to avoid serving the same moment twice. */
+	id: string,
+	gameId: number,
+	ply: number,
+	fen: string,
+	lastMove: string | null,
+	/**  The master's move (UCI). */
+	masterMove: string,
+	masterName: string,
+	/**  The master's side: the learner plays it. */
+	side: Side,
+	/**  "Karpov – Kasparov, 1985". */
+	game: string,
+} | null, ErrorPayload>(__TAURI_INVOKE("study_plan_moment", { exclude })),
+	/**  Score a guess at the master's move, and explain the master's idea. */
+	studyPlanGuess: (fen: string, guess: string, masterMove: string, masterName: string) => typedError<GuessResult, ErrorPayload>(__TAURI_INVOKE("study_plan_guess", { fen, guess, masterMove, masterName })),
 	appInfo: () => __TAURI_INVOKE<AppInfo>("app_info"),
 	/**
 	 *  An error in the UI (a screen that failed to draw, an unhandled promise),
@@ -167,7 +195,18 @@ export const commands = {
 	coachList: () => __TAURI_INVOKE<CoachInfo[]>("coach_list"),
 	/**  Demonstrate why a move is good or bad, and what was better. */
 	coachExplainMove: (request: ExplainMoveRequest) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("coach_explain_move", { request })),
-	coachCheckMove: (fenBefore: string, played: string, lastMoveBefore: string | null, alwaysExplain: boolean, coachId: string | null) => typedError<CoachVerdict, ErrorPayload>(__TAURI_INVOKE("coach_check_move", { fenBefore, played, lastMoveBefore, alwaysExplain, coachId })),
+	coachCheckMove: (fenBefore: string, played: string, lastMoveBefore: string | null, alwaysExplain: boolean, coachId: string | null, lens: 
+/**
+ *  Structure, outposts, files and bishops: the coach also comments on
+ *  good moves that change them.
+ */
+"positional" | null) => typedError<CoachVerdict, ErrorPayload>(__TAURI_INVOKE("coach_check_move", { fenBefore, played, lastMoveBefore, alwaysExplain, coachId, lens })),
+	/**
+	 *  The coach reads the position for the side to move: the positional
+	 *  ideas (outposts, targets, files, bad pieces, space), then the engine's
+	 *  best move as the confirmed way to start.
+	 */
+	coachPositionalPlan: (fen: string, lastMove: string | null, coachId: string | null) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("coach_positional_plan", { fen, lastMove, coachId })),
 	/**  Play an engine line on the board and explain where it leads. */
 	coachExplainLine: (fen: string, lastMove: string | null, line: string[], whiteWin: number | null, coachId: string | null) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("coach_explain_line", { fen, lastMove, line, whiteWin, coachId })),
 	/**  Walk through a reviewed game's key moments, demonstrating each. */
@@ -356,6 +395,22 @@ export const commands = {
 	puzzleCheck: (puzzleId: string, index: number, uci: string) => typedError<MoveVerdict, ErrorPayload>(__TAURI_INVOKE("puzzle_check", { puzzleId, index, uci })),
 	/**  Record the outcome of a puzzle and update the puzzle rating. */
 	puzzleFinish: (puzzleId: string, solved: boolean) => typedError<PuzzleResult, ErrorPayload>(__TAURI_INVOKE("puzzle_finish", { puzzleId, solved })),
+	/**
+	 *  Today's puzzle set (chosen on the first call of the day), or `None`
+	 *  without a puzzle database.
+	 */
+	puzzlesDaily: () => typedError<{
+	/**  The local date, YYYY-MM-DD. */
+	day: string,
+	/**  The themes the set was chosen for. */
+	themes: string[],
+	puzzles: Puzzle[],
+	/**  Puzzles of the set tried today. */
+	attempted: string[],
+	/**  Of those, the ones solved. */
+	solved: string[],
+} | null, ErrorPayload>(__TAURI_INVOKE("puzzles_daily")),
+	homeOverview: () => typedError<HomeOverview, ErrorPayload>(__TAURI_INVOKE("home_overview")),
 	progressSummary: () => typedError<ProgressSummary, ErrorPayload>(__TAURI_INVOKE("progress_summary")),
 	/**  Turn the user's mistakes in a reviewed game into practice cards. */
 	mistakesAdd: (gameId: number | null, review: ReviewResult, user: Side) => typedError<number, ErrorPayload>(__TAURI_INVOKE("mistakes_add", { gameId, review, user })),
@@ -686,6 +741,7 @@ export type CatalogOpening = {
 	 */
 	plan?: string[],
 	summary: string,
+	style?: OpeningStyle,
 };
 
 /**  A chapter ready for the reader. */
@@ -785,6 +841,14 @@ export type CoachInfo = {
 	/**  This is the coach used when none is chosen explicitly. */
 	default: boolean,
 };
+
+/**  What the coach pays special attention to in a game. */
+export type CoachLens = 
+/**
+ *  Structure, outposts, files and bishops: the coach also comments on
+ *  good moves that change them.
+ */
+"positional";
 
 export type CoachScript = {
 	id: string,
@@ -961,6 +1025,18 @@ export type CueKind =
 /**  Show another position directly. */
 "jump";
 
+export type DailySet = {
+	/**  The local date, YYYY-MM-DD. */
+	day: string,
+	/**  The themes the set was chosen for. */
+	themes: string[],
+	puzzles: Puzzle[],
+	/**  Puzzles of the set tried today. */
+	attempted: string[],
+	/**  Of those, the ones solved. */
+	solved: string[],
+};
+
 export type DbGame = {
 	row: GameRow,
 	tree: GameTree,
@@ -1006,6 +1082,18 @@ export type DrillStats = {
 	/**  When the next card falls due (unix seconds), if none is due now. */
 	nextDue: number | null,
 };
+
+export type DueOpening = {
+	name: string,
+	/**  The opening's first moves, numbered ("1. e4 c5 2. Nf3 d6"). */
+	moves: string | null,
+	side: Side,
+	due: number,
+	source: DueSource,
+};
+
+/**  Where an opening that's due lives. */
+export type DueSource = { kind: "course"; courseId: number } | { kind: "repertoire" };
 
 export type EndReason = "checkmate" | "stalemate" | "insufficientMaterial" | "threefoldRepetition" | "fiftyMoveRule" | "timeout" | "timeoutVsInsufficientMaterial" | "resignation" | "agreement" | "aborted";
 
@@ -1242,6 +1330,26 @@ export type GuessVerdict = "exact" | "alsoGood" | "miss";
 export type HintMove = {
 	uci: string,
 	san: string,
+};
+
+export type HomeOverview = {
+	/**  Puzzles in the database (0: not downloaded yet). */
+	puzzleCount: number,
+	puzzleRating: number | null,
+	/**  Puzzles ever tried (0: not rated yet). */
+	puzzleAttempts: number,
+	puzzleWeek: PuzzleWeek,
+	streak: Streak,
+	/**  Courses and repertoire openings with positions to review, most first. */
+	openingsDue: DueOpening[],
+	/**  Repertoire positions due for review, and not yet learned. */
+	repertoireDue: number,
+	repertoireNew: number,
+	repertoireMoves: number,
+	endgamesTotal: number,
+	endgamesSolved: number,
+	courses: number,
+	books: number,
 };
 
 /**  Progress of a database import. */
@@ -1518,6 +1626,13 @@ export type OpeningStat = {
 	accuracy: number | null,
 };
 
+/**  The kind of game an opening leads to, for the play-style coach. */
+export type OpeningStyle = 
+/**  Structure, manoeuvres and slow plans. */
+"positional" | 
+/**  Open lines, initiative, gambits and imbalances. */
+"dynamic" | "universal";
+
 export type OpponentKind = "maia" | "leela" | "full";
 
 /**  One selectable opponent strength. */
@@ -1634,6 +1749,30 @@ export type PgnParseResult = {
 	errors: string[],
 };
 
+export type PlanMoment = {
+	/**  "game:ply", to avoid serving the same moment twice. */
+	id: string,
+	gameId: number,
+	ply: number,
+	fen: string,
+	lastMove: string | null,
+	/**  The master's move (UCI). */
+	masterMove: string,
+	masterName: string,
+	/**  The master's side: the learner plays it. */
+	side: Side,
+	/**  "Karpov – Kasparov, 1985". */
+	game: string,
+};
+
+export type PlanSource = {
+	/**  PGN Mentor id, for downloading more games. */
+	id: string,
+	name: string,
+	/**  Their games in the library (the bundled legends included). */
+	games: number,
+};
+
 /**  Clock times of a running game, ten times a second. */
 export type PlayClock = ClockTick;
 
@@ -1677,6 +1816,15 @@ export type PlaySnapshot = {
 	error: string | null,
 	/**  Where the game stands against the course it follows, if any. */
 	book: BookState | null,
+};
+
+export type PlayStyle = {
+	id: string,
+	title: string,
+	tagline: string,
+	description: string,
+	units: StyleUnit[],
+	structures: StyleStructure[],
 };
 
 /**  The state of a game against the engine changed. */
@@ -1784,6 +1932,11 @@ export type PracticeRequest = {
 	movesBefore: number,
 	/**  The positions so far, as FENs, for repetitions. */
 	history: string[],
+	/**
+	 *  The practice position, for plans that compare with it ("win the
+	 *  pawn on d6"); the current position when missing.
+	 */
+	startFen?: string | null,
 };
 
 export type PracticeStep = {
@@ -1845,6 +1998,13 @@ export type PuzzleInfo = {
 export type PuzzleResult = {
 	before: Rating,
 	after: Rating,
+};
+
+export type PuzzleWeek = {
+	/**  The rating now minus the rating a week ago (0 without attempts). */
+	change: number | null,
+	attempts30d: number,
+	solved30d: number,
 };
 
 export type Rating = {
@@ -2087,6 +2247,15 @@ export type Span = { type: "text"; text: string } |
 /**  Written like a move, but it fits no position the text has reached. */
 { type: "unplaced"; text: string };
 
+export type Streak = {
+	/**
+	 *  Consecutive days with training, ending today (or yesterday, when
+	 *  today hasn't started yet).
+	 */
+	days: number,
+	trainedToday: boolean,
+};
+
 /**
  *  Who the user is in the moves being explained, so that "you" is always
  *  the user: their own move in a puzzle, a game in progress or training
@@ -2148,6 +2317,11 @@ export type StudyResult = {
 	at: number,
 };
 
+export type StyleLessonInfo = {
+	id: string,
+	title: string,
+};
+
 /**  Measured by the coach's engine over a sample of games. */
 export type StyleMetrics = {
 	gamesAnalysed: number,
@@ -2163,6 +2337,39 @@ export type StyleMetrics = {
 	blundersPerGame: number | null,
 	/**  Engine (coach) used. */
 	engine: string,
+};
+
+export type StylePractice = {
+	id: string,
+	title: string,
+	fen: string,
+	/**  The learner plays the side to move. */
+	side: Side,
+	goal: string,
+	/**  The goal as a task, in words. */
+	goalText: string,
+	par: number,
+	intro: string,
+	hints: string[],
+};
+
+export type StyleStructure = {
+	id: string,
+	title: string,
+	/**  The side the learner takes. */
+	side: Side,
+	fen: string,
+	/**  The moves that lead there, numbered. */
+	moves: string,
+	summary: string,
+};
+
+export type StyleUnit = {
+	id: string,
+	title: string,
+	summary: string,
+	lessons: StyleLessonInfo[],
+	practice: StylePractice[],
 };
 
 export type TacticTheme = {
