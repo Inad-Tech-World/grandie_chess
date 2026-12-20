@@ -173,9 +173,9 @@ mod tests {
         assert!(set.puzzles[1].themes.contains(&"pin".to_string()));
         assert!(set.attempted.is_empty());
         let first = set.puzzles[0].clone();
-        crate::training::puzzles::record_attempt(&conn, &first, true, 2000).unwrap();
+        crate::training::puzzles::record_attempt(&conn, &first, true, None, 2000).unwrap();
         // An attempt from before today doesn't count.
-        crate::training::puzzles::record_attempt(&conn, &set.puzzles[1], false, 500).unwrap();
+        crate::training::puzzles::record_attempt(&conn, &set.puzzles[1], false, None, 500).unwrap();
         let again = today(&conn, &puzzles, "2026-12-18", 0, 1000, 3000).unwrap().unwrap();
         assert_eq!(again.puzzles.iter().map(|p| &p.id).collect::<Vec<_>>(), set.puzzles.iter().map(|p| &p.id).collect::<Vec<_>>());
         assert_eq!(again.attempted, vec![first.id.clone()]);

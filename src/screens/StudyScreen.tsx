@@ -1,4 +1,4 @@
-// Study mode: the coach teaches openings, middlegames and endgames.
+// Study mode: the coach teaches openings, patterns, endgames and a playing style.
 
 import { useStudy } from "../study/store";
 import { StudyHome } from "../study/StudyHome";
@@ -8,8 +8,11 @@ import { LessonPlayer } from "../study/LessonPlayer";
 import { CourseTest } from "../study/CourseTest";
 import { EndgameList } from "../study/EndgameList";
 import { PracticeBoard } from "../study/PracticeBoard";
-import { TacticsHome } from "../study/TacticsHome";
-import { TacticsLesson } from "../study/TacticsLesson";
+import { PatternsHome } from "../study/PatternsHome";
+import { PatternLesson } from "../study/PatternLesson";
+import { Woodpecker } from "../study/Woodpecker";
+import { FlashMemory } from "../study/FlashMemory";
+import { StructureSpotting } from "../study/StructureSpotting";
 import { StyleHome } from "../study/StyleHome";
 import { StyleUnit } from "../study/StyleUnit";
 import { StyleLesson } from "../study/StyleLesson";
@@ -32,10 +35,18 @@ export function StudyScreen() {
       return <EndgameList />;
     case "practice":
       return <PracticeBoard key={view.target.item} target={view.target} back={view.back} />;
-    case "tactics":
-      return <TacticsHome track={view.track} />;
-    case "tacticsLesson":
-      return <TacticsLesson key={`${view.theme}-${view.openingTags?.join()}`} theme={view.theme} title={view.title} openingTags={view.openingTags} back={view.back} />;
+    case "patterns":
+      return <PatternsHome family={view.family} />;
+    case "patternLesson":
+      return <PatternLesson key={`${view.pattern}-${view.openingTags?.join()}`} pattern={view.pattern} title={view.title} openingTags={view.openingTags} back={view.back} />;
+    case "patternReview":
+      return <PatternLesson key="review" review pattern={null} title="Missed-pattern review" openingTags={null} back={{ kind: "patterns", family: "tactics" }} />;
+    case "woodpecker":
+      return <Woodpecker key={view.setId ?? "sets"} setId={view.setId} />;
+    case "flash":
+      return <FlashMemory />;
+    case "structures":
+      return <StructureSpotting key={view.focus ?? "all"} focus={view.focus} />;
     case "style":
       return <StyleHome key={view.styleId} styleId={view.styleId} />;
     case "styleUnit":

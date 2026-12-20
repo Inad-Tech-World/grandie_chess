@@ -3,7 +3,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Anchor, Badge, Button, Card, Group, Skeleton, Stack, Text, Title, UnstyledButton } from "@mantine/core";
-import { IconArrowRight, IconBolt, IconBook, IconMicroscope, IconPlayerPlay, IconPuzzle, IconSchool } from "@tabler/icons-react";
+import { IconArrowRight, IconBolt, IconBook, IconBrain, IconMicroscope, IconPlayerPlay, IconPuzzle, IconSchool } from "@tabler/icons-react";
 import { commands, notifyError, type DailySet, type DueOpening, type HomeOverview, type Puzzle } from "../lib/api";
 import { openAnalysis, openNewGame } from "../lib/actions";
 import { applyMove } from "../lib/applyMove";
@@ -368,6 +368,14 @@ export function Welcome() {
           text="Drill your White and Black lines with spaced repetition and move-tree hints."
           action={o && o.repertoireMoves === 0 ? "Build a repertoire" : "Start review"}
           onClick={() => openOpenings(o && o.repertoireMoves === 0 ? "build" : "train")}
+        />
+        <Track
+          icon={<IconBrain size={24} stroke={1.6} />}
+          count={o ? (o.patternsDue > 0 ? `${o.patternsDue} to review` : "up to date") : ""}
+          title="Pattern training"
+          text="Tactics, named mates, sacrifices and pawn structures, timed until you see them at a glance."
+          action={o && o.patternsDue > 0 ? "Review misses" : "Train patterns"}
+          onClick={() => openStudy(o && o.patternsDue > 0 ? { kind: "patternReview" } : { kind: "patterns", family: "tactics" })}
         />
         <Track
           icon={<IconBolt size={24} stroke={1.6} />}

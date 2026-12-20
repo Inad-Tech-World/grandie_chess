@@ -3,16 +3,19 @@
 
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Group, Progress, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from "@mantine/core";
-import { IconBook2, IconChessKnight, IconChess, IconCrown, IconDownload, IconPlayerPlay } from "@tabler/icons-react";
+import { IconBook2, IconBrain, IconChess, IconCrown, IconDownload, IconPlayerPlay } from "@tabler/icons-react";
 import { commands, notifyError, unwrap, type StudyOverview } from "../lib/api";
 import { withBusy } from "../stores/busy";
 import { themeLabel } from "../screens/PuzzlesScreen";
 import { useStudy } from "./store";
+import { usePatternCatalog } from "./patterns";
 
 export function StudyHome() {
   const go = useStudy((s) => s.go);
   const [overview, setOverview] = useState<StudyOverview | null>(null);
   const [link, setLink] = useState("");
+  const catalog = usePatternCatalog();
+  const patternTitle = (id: string) => catalog?.patterns.find((p) => p.id === id)?.title ?? themeLabel(id);
 
   useEffect(() => {
     void commands.studyOverview().then((r) => {
@@ -33,15 +36,16 @@ export function StudyHome() {
 
   const current = overview?.courses[0];
   const due = overview?.drill.dueNow ?? 0;
-  const weakest = overview?.themes.slice(0, 3) ?? [];
+  // The weakest few, leaving out any solved every time so far.
+  const weakest = overview?.themes.filter((t) => t.solved < t.attempts).slice(0, 3) ?? [];
   return (
     <div className="screen screen-wide">
       <Title order={2} mb={4}>
         Study
       </Title>
       <Text c="dimmed" mb="lg">
-        Your coach teaches you openings with the replies you'll really meet, then you test yourself and play on to the endgame. Middlegame tactics, the
-        essential endgames and a playing style complete the picture.
+        Your coach teaches you openings with the replies you'll really meet, then you test yourself and play on to the endgame. Patterns (tactics, mates,
+        sacrifices and pawn structures), the essential endgames and a playing style complete the picture.
       </Text>
 
       {overview && (current || due > 0) && (
@@ -99,29 +103,42 @@ export function StudyHome() {
           </Button>
         </Card>
         <Card withBorder radius="lg" padding="lg" className="study-track">
-          <IconChessKnight size={28} stroke={1.5} />
+          <IconBrain size={28} stroke={1.5} />
           <Text fw={700} mt={6}>
-            Middlegame
+            Patterns
           </Text>
           <Text size="sm" c="dimmed" mb="sm">
-            Tactics by theme: the coach shows the idea, then you solve puzzles at your level. Practise the positions your openings lead to.
+            Train your eye: tactics, named mates, attacking sacrifices and pawn structures, timed so they become automatic. With Woodpecker cycles and
+            flash memory.
           </Text>
           {weakest.length > 0 ? (
             <Group gap={4} mb="sm">
               {weakest.map((t) => (
                 <Badge key={t.theme} variant="light" color="orange">
-                  {themeLabel(t.theme)}: {Math.round((t.solved / Math.max(1, t.attempts)) * 100)}%
+                  {patternTitle(t.theme)}: {Math.round((t.solved / Math.max(1, t.attempts)) * 100)}%
                 </Badge>
               ))}
             </Group>
           ) : (
             <Text size="xs" c="dimmed" mb="sm">
-              Your weakest themes will show here.
+              Your weakest patterns will show here.
             </Text>
           )}
-          <Button fullWidth mt="auto" onClick={() => go({ kind: "tactics", track: "middlegame" })}>
-            Train tactics
-          </Button>
+          {overview?.woodpecker && (
+            <Text size="xs" c="dimmed" mb="sm">
+              Woodpecker: cycle {overview.woodpecker.cycle}, {overview.woodpecker.position} of {overview.woodpecker.size}
+            </Text>
+          )}
+          <Group gap="xs" mt="auto">
+            <Button style={{ flex: "1 1 auto" }} onClick={() => go({ kind: "patterns", family: "tactics" })}>
+              Train patterns
+            </Button>
+            {overview && overview.patternsDue > 0 && (
+              <Button style={{ flex: "1 1 auto" }} variant="light" onClick={() => go({ kind: "patternReview" })}>
+                Review {overview.patternsDue}
+              </Button>
+            )}
+          </Group>
         </Card>
         <Card withBorder radius="lg" padding="lg" className="study-track">
           <IconCrown size={28} stroke={1.5} />
@@ -145,7 +162,7 @@ export function StudyHome() {
             <Button style={{ flex: "1 1 auto" }} onClick={() => go({ kind: "endgames" })}>
               Endgames
             </Button>
-            <Button style={{ flex: "1 1 auto" }} variant="light" onClick={() => go({ kind: "tactics", track: "endgame" })}>
+            <Button style={{ flex: "1 1 auto" }} variant="light" onClick={() => go({ kind: "patterns", family: "endgame" })}>
               Puzzles
             </Button>
           </Group>

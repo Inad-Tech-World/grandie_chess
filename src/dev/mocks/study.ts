@@ -1,5 +1,6 @@
-// Mock Study mode: one opening course (Caro-Kann as Black, two lessons), a
-// small endgame curriculum and tactics lessons, for e2e tests and previews.
+// Mock Study mode: one opening course (Caro-Kann as Black, two lessons) and
+// a small endgame curriculum, for e2e tests and previews. The Patterns track
+// is mocked in patterns.ts.
 
 import type { CoachScript, Course, CourseMove, GameTree, LessonScript, LessonStep, StudyCard, StudyResult, TreeNode } from "../../bindings";
 import type { MockHelpers, Register } from "./index";
@@ -11,19 +12,6 @@ const CATALOG = [
   { id: "italian", group: "White: 1.e4", side: "white", name: "Italian Game", moves: "e4 e5 Nf3 Nc6 Bc4", plan: [], summary: "Quick development.", style: "universal" },
   { id: "kings-gambit", group: "White: 1.e4", side: "white", name: "King's Gambit", moves: "e4 e5 f4", plan: [], summary: "Sharp and romantic.", style: "dynamic" },
 ];
-
-const MOCK_PUZZLE = {
-  id: "0000D",
-  fen: "5rk1/1p3ppp/pq3b2/8/8/1P1Q1N2/P4PPP/3R2K1 w - - 2 27",
-  moves: ["d3d6", "f8d8", "d6d8", "f6d8"],
-  rating: 1529,
-  deviation: 74,
-  popularity: 96,
-  plays: 37506,
-  themes: ["advantage", "endgame", "short", "fork"],
-  gameUrl: null,
-  opening: null,
-};
 
 const ENDGAMES = [
   {
@@ -279,24 +267,6 @@ export function install(register: Register, h: MockHelpers) {
     return null;
   });
   register("study_results", (a) => results.filter((r) => r.kind === a.kind));
-  register("study_tactic_themes", () => [
-    { theme: { id: "fork", title: "Forks", description: "One piece attacks two at once.", track: "middlegame" }, available: 1200, attempts: 4, solved: 2 },
-    { theme: { id: "pin", title: "Pins", description: "A piece can't move.", track: "middlegame" }, available: 900, attempts: 0, solved: 0 },
-    { theme: { id: "rookEndgame", title: "Rook endgames", description: "The most common endgames.", track: "endgame" }, available: 800, attempts: 0, solved: 0 },
-  ]);
-  register("study_tactic_puzzle", () => MOCK_PUZZLE);
-  register("study_tactic_demo", () => ({
-    id: `demo-${Date.now()}`,
-    coachId: "stockfish",
-    title: "Example",
-    startFen: MOCK_PUZZLE.fen,
-    startLastMove: null,
-    returnFen: MOCK_PUZZLE.fen,
-    returnLastMove: null,
-    steps: [{ type: "say", id: "s1", role: "intro", text: "Here is an example of forks. Watch the move before it." }],
-    aiNarrated: false,
-    notice: null,
-  }));
   register("study_import", () => {
     throw { kind: "notFound", message: "That study wasn't found, or it isn't public." };
   });
@@ -308,5 +278,7 @@ export function install(register: Register, h: MockHelpers) {
     endgameStars: results.filter((r) => r.kind === "endgame" && r.success).reduce((n, r) => Math.max(n, r.stars ?? 0), 0),
     positions: { tries: 0, successes: 0 },
     themes: [{ theme: "fork", attempts: 4, solved: 2 }],
+    patternsDue: 2,
+    woodpecker: null,
   }));
 }

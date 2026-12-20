@@ -1828,6 +1828,7 @@ name = "grandie-dev-tools"
 version = "0.1.0"
 dependencies = [
  "grandie-chess",
+ "rusqlite",
  "serde_json",
  "shakmaty",
  "tempfile",

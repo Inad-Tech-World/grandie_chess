@@ -113,6 +113,8 @@ function PuzzleTrainer({
   const [downloading, setDownloading] = useState(false);
   const [set, setSet] = useState<DailySet | null>(null);
   const recorded = useRef(false);
+  /** When the puzzle was handed over (after the opponent's move), for the solve time. */
+  const startedAt = useRef(0);
   // Bumped whenever a new puzzle starts (or the screen closes): async steps of
   // an older puzzle check it and stop instead of touching the new one.
   const generation = useRef(0);
@@ -188,7 +190,10 @@ function PuzzleTrainer({
       setStatus("opponent");
       await wait(650);
       if (generation.current !== gen) return;
-      if ((await apply(gen, p.fen, p.moves[0])) !== null) setStatus("solving");
+      if ((await apply(gen, p.fen, p.moves[0])) !== null) {
+        startedAt.current = Date.now();
+        setStatus("solving");
+      }
     } catch (e) {
       if (generation.current === gen) notifyError("Could not load a puzzle", e);
     }
@@ -201,7 +206,7 @@ function PuzzleTrainer({
   async function finish(solved: boolean) {
     if (!puzzle || recorded.current) return;
     recorded.current = true;
-    const r = await commands.puzzleFinish(puzzle.id, solved);
+    const r = await commands.puzzleFinish(puzzle.id, solved, startedAt.current ? Date.now() - startedAt.current : null);
     if (r.status === "ok") {
       setDelta(Math.round((r.data.after.rating ?? 0) - (r.data.before.rating ?? 0)));
       void refreshInfo();
@@ -336,7 +341,9 @@ function PuzzleTrainer({
             <Stack gap={6}>
               <Text size="sm">
                 {importing
-                  ? `Importing… ${importing.seen.toLocaleString()} read, ${importing.imported.toLocaleString()} kept`
+                  ? importing.phase === "Importing puzzles"
+                    ? `Importing… ${importing.seen.toLocaleString()} read, ${importing.imported.toLocaleString()} kept`
+                    : `${importing.phase}… ${Math.round((importing.seen / Math.max(1, importing.imported)) * 100)}%`
                   : `Downloading… ${formatBytes(progress?.received)} of ${formatBytes(progress?.total)}`}
               </Text>
               <Progress value={importing ? 100 : downloadFraction(progress) * 100} animated={!!importing} />

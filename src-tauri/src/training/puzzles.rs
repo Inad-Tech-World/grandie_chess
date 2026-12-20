@@ -88,7 +88,8 @@ pub fn open(path: &Path) -> Result<DbPool> {
             opening TEXT
         );
         CREATE INDEX IF NOT EXISTS puzzles_rating ON puzzles (rating);
-        CREATE TABLE IF NOT EXISTS themes (theme TEXT PRIMARY KEY, count INTEGER NOT NULL);",
+        CREATE TABLE IF NOT EXISTS themes (theme TEXT PRIMARY KEY, count INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
     )?;
     Ok(pool)
 }
@@ -127,7 +128,8 @@ pub fn import_csv<R: Read>(
 ) -> Result<u64> {
     let mut conn = pool.get()?;
     let tx = conn.transaction()?;
-    tx.execute_batch("DELETE FROM puzzles; DELETE FROM themes;")?;
+    // New puzzles need tagging again.
+    tx.execute_batch("DELETE FROM puzzles; DELETE FROM themes; DELETE FROM meta WHERE key = 'pattern_tags';")?;
     let mut csv = csv::ReaderBuilder::new().flexible(true).from_reader(reader);
     let (mut read, mut kept) = (0u64, 0u64);
     let mut themes: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
@@ -173,6 +175,92 @@ pub fn import_csv<R: Read>(
     tx.commit()?;
     progress(read, kept);
     Ok(kept)
+}
+
+// ---- our own pattern tags ----
+
+/// Bump when the detectors change, so the puzzles are tagged again.
+pub const PATTERN_TAGS_VERSION: i64 = 1;
+/// Only puzzles with this Lichess theme can carry our tags.
+const TAGGED_THEME: &str = "sacrifice";
+
+/// The version of the pattern tags the puzzles carry (0: not tagged yet).
+pub fn pattern_tags_version(pool: &DbPool) -> Result<i64> {
+    Ok(pool
+        .get()?
+        .query_row("SELECT value FROM meta WHERE key = 'pattern_tags'", [], |r| r.get::<_, String>(0))
+        .optional()?
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0))
+}
+
+/// The puzzles need (re)tagging: there are puzzles, tagged by older
+/// detectors or not at all.
+pub fn needs_pattern_tags(pool: &DbPool) -> Result<bool> {
+    Ok(count(pool)? > 0 && pattern_tags_version(pool)? != PATTERN_TAGS_VERSION)
+}
+
+/// Add our own tags (`detect(fen, moves)`, all of them listed in `tags`)
+/// to the themes of the puzzles with the [`TAGGED_THEME`], replacing older
+/// ones, so that theme searches find them like Lichess's own themes.
+/// `progress(done, total)` is called every 20,000 puzzles. Returns how many
+/// puzzles carry a tag.
+pub fn tag_patterns(
+    pool: &DbPool,
+    tags: &[&str],
+    detect: impl Fn(&str, &[String]) -> Vec<&'static str>,
+    mut progress: impl FnMut(u64, u64),
+) -> Result<u64> {
+    let like = format!("% {TAGGED_THEME} %");
+    let total: u64 = pool.get()?.query_row("SELECT COUNT(*) FROM puzzles WHERE themes LIKE ?1", [&like], |r| r.get::<_, i64>(0))? as u64;
+    let mut updates: Vec<(i64, String)> = Vec::new();
+    let mut counts: std::collections::HashMap<&'static str, u32> = std::collections::HashMap::new();
+    {
+        let conn = pool.get()?;
+        let mut stmt = conn.prepare("SELECT rowid, fen, moves, themes FROM puzzles WHERE themes LIKE ?1")?;
+        let mut rows = stmt.query([&like])?;
+        let mut done = 0u64;
+        while let Some(r) = rows.next()? {
+            let (rowid, fen, moves, themes): (i64, String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
+            done += 1;
+            if done.is_multiple_of(20_000) {
+                progress(done, total);
+            }
+            let moves: Vec<String> = moves.split_whitespace().map(str::to_string).collect();
+            let found = detect(&fen, &moves);
+            let kept: Vec<&str> = themes.split_whitespace().filter(|t| !tags.contains(t)).collect();
+            let new = format!(" {} ", kept.iter().copied().chain(found.iter().copied()).collect::<Vec<_>>().join(" "));
+            for t in &found {
+                *counts.entry(t).or_default() += 1;
+            }
+            if new != themes {
+                updates.push((rowid, new));
+            }
+        }
+    }
+    let mut conn = pool.get()?;
+    let tx = conn.transaction()?;
+    {
+        let mut update = tx.prepare("UPDATE puzzles SET themes = ?2 WHERE rowid = ?1")?;
+        for (rowid, themes) in &updates {
+            update.execute(params![rowid, themes])?;
+        }
+        let mut forget = tx.prepare("DELETE FROM themes WHERE theme = ?1")?;
+        let mut insert = tx.prepare("INSERT INTO themes (theme, count) VALUES (?1, ?2)")?;
+        for t in tags {
+            forget.execute([t])?;
+            if let Some(n) = counts.get(t) {
+                insert.execute(params![t, n])?;
+            }
+        }
+        tx.execute(
+            "INSERT INTO meta (key, value) VALUES ('pattern_tags', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [PATTERN_TAGS_VERSION.to_string()],
+        )?;
+    }
+    tx.commit()?;
+    progress(total, total);
+    Ok(counts.values().map(|&n| n as u64).sum())
 }
 
 pub fn count(pool: &DbPool) -> Result<u32> {
@@ -305,7 +393,8 @@ pub fn rating(conn: &Connection) -> Result<Rating> {
         .unwrap_or_default())
 }
 
-pub fn record_attempt(conn: &Connection, p: &Puzzle, solved: bool, now: i64) -> Result<PuzzleResult> {
+/// Record a rated attempt; `ms` is the time to the solution (or the miss).
+pub fn record_attempt(conn: &Connection, p: &Puzzle, solved: bool, ms: Option<u32>, now: i64) -> Result<PuzzleResult> {
     let before = rating(conn)?;
     let after = glicko::update(
         before,
@@ -318,9 +407,9 @@ pub fn record_attempt(conn: &Connection, p: &Puzzle, solved: bool, now: i64) -> 
         params![after.rating, after.deviation, after.volatility, now],
     )?;
     conn.execute(
-        "INSERT INTO puzzle_attempts (puzzle_id, solved, puzzle_rating, themes, rating_before, rating_after, attempted_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![p.id, solved, p.rating, p.themes.join(" "), before.rating, after.rating, now],
+        "INSERT INTO puzzle_attempts (puzzle_id, solved, puzzle_rating, themes, rating_before, rating_after, attempted_at, ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![p.id, solved, p.rating, p.themes.join(" "), before.rating, after.rating, now, ms],
     )?;
     Ok(PuzzleResult { before, after })
 }
@@ -417,6 +506,37 @@ LOWPOP,8/8/8/8/8/8/8/K6k w - - 0 1,a1a2 h1h2,900,80,10,5,endgame,,,
     }
 
     #[test]
+    fn our_tags_join_the_themes_and_are_replaced_when_retagged() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = open(&dir.path().join("p.db")).unwrap();
+        {
+            let conn = pool.get().unwrap();
+            for (id, themes) in [("a", " sacrifice kingsideAttack "), ("b", " sacrifice "), ("c", " fork ")] {
+                conn.execute(
+                    "INSERT INTO puzzles (id, fen, moves, rating, deviation, popularity, plays, themes) VALUES (?1, ?2, 'e2e4 e7e5', 1500, 75, 90, 100, ?3)",
+                    rusqlite::params![id, crate::game::position::START_FEN, themes],
+                )
+                .unwrap();
+            }
+        }
+        assert!(needs_pattern_tags(&pool).unwrap());
+        let tags = ["greekGift", "queenSac"];
+        // Every puzzle with the sacrifice theme gets a Greek gift.
+        let tagged = tag_patterns(&pool, &tags, |_, _| vec!["greekGift"], |_, _| {}).unwrap();
+        assert_eq!(tagged, 2);
+        assert!(!needs_pattern_tags(&pool).unwrap());
+        let p = next(&pool, 1500.0, Some("greekGift"), &[]).unwrap().unwrap();
+        assert!(p.themes.contains(&"greekGift".to_string()) && p.themes.contains(&"sacrifice".to_string()));
+        assert!(themes(&pool).unwrap().iter().any(|t| t.theme == "greekGift" && t.count == 2));
+        // Better detectors: the old tag goes, the new one comes.
+        tag_patterns(&pool, &tags, |_, _| vec!["queenSac"], |_, _| {}).unwrap();
+        assert!(next(&pool, 1500.0, Some("greekGift"), &[]).unwrap().is_none());
+        assert_eq!(get(&pool, "a").unwrap().themes, vec!["sacrifice", "kingsideAttack", "queenSac"]);
+        assert!(!themes(&pool).unwrap().iter().any(|t| t.theme == "greekGift"));
+        assert_eq!(get(&pool, "c").unwrap().themes, vec!["fork"], "untouched");
+    }
+
+    #[test]
     fn checks_solution_moves() {
         let pool = pool_with_puzzles();
         let p = get(&pool, "00008").unwrap();
@@ -435,10 +555,10 @@ LOWPOP,8/8/8/8/8/8/8/K6k w - - 0 1,a1a2 h1h2,900,80,10,5,endgame,,,
         let main = open_memory().unwrap();
         let conn = main.get().unwrap();
         let p = get(&pool, "0000D").unwrap();
-        let r = record_attempt(&conn, &p, true, 100).unwrap();
+        let r = record_attempt(&conn, &p, true, Some(4_000), 100).unwrap();
         assert_eq!(r.before.rating, 1500.0);
         assert!(r.after.rating > 1500.0);
-        let r2 = record_attempt(&conn, &p, false, 200).unwrap();
+        let r2 = record_attempt(&conn, &p, false, None, 200).unwrap();
         assert!(r2.after.rating < r.after.rating);
         assert_eq!(recent_ids(&conn, 10).unwrap(), vec!["0000D", "0000D"]);
         assert!((rating(&conn).unwrap().rating - r2.after.rating).abs() < 1e-9);

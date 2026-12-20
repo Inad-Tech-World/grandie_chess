@@ -13,7 +13,7 @@ test("a fresh profile gets a welcome screen with honest empty states", async ({ 
   await expect(home.getByText("0 days")).toBeVisible();
   await expect(home.getByText("Openings due for review")).toBeVisible();
   await expect(home.getByRole("button", { name: "Choose an opening" })).toBeVisible();
-  for (const track of ["Opening repertoire", "Endgame drills", "Studies & PGN books"]) {
+  for (const track of ["Opening repertoire", "Pattern training", "Endgame drills", "Studies & PGN books"]) {
     await expect(home.getByText(track, { exact: true })).toBeVisible();
   }
   // A track opens its screen.

@@ -1,8 +1,9 @@
-import { Button, Group, Progress, SegmentedControl, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Progress, SegmentedControl, SimpleGrid, Stack, Text } from "@mantine/core";
 import { IconArrowForwardUp, IconBulb, IconRepeat, IconSchool, IconSparkles } from "@tabler/icons-react";
 import { useState } from "react";
 import type { MoveClass, MoveReview, ReviewDepth, ReviewResult, SideSummary } from "../bindings";
 import { CLASS_STYLE } from "../lib/score";
+import { openStudyView } from "../study/store";
 import { moveLabel } from "../lib/moveNumber";
 
 interface ReviewPanelProps {
@@ -157,6 +158,28 @@ export function ReviewPanel(props: ReviewPanelProps) {
             Winning chances {Math.round(currentMove.winBefore ?? 0)}% → {Math.round(currentMove.winAfter ?? 0)}%
             {currentMove.bestSan && currentMove.best !== currentMove.uci ? ` · best was ${currentMove.bestSan}` : ""}
           </Text>
+          {currentMove.pattern && (
+            <Group gap={6} mt={6} aria-label="Pattern">
+              <Badge variant="light" color={currentMove.pattern.missed ? "yellow" : "red"}>
+                {currentMove.pattern.missed ? "Missed" : "Allowed"}: {currentMove.pattern.title}
+              </Badge>
+              <Button
+                size="compact-xs"
+                variant="subtle"
+                onClick={() =>
+                  openStudyView({
+                    kind: "patternLesson",
+                    pattern: currentMove.pattern!.id,
+                    title: currentMove.pattern!.title,
+                    openingTags: null,
+                    back: { kind: "patterns", family: /Mate$|^mateIn/.test(currentMove.pattern!.id) ? "mates" : currentMove.pattern!.id === "greekGift" ? "attacking" : "tactics" },
+                  })
+                }
+              >
+                Train this pattern
+              </Button>
+            </Group>
+          )}
           <Group gap={6} mt={8}>
             {props.onExplain && (
               <Button size="xs" variant="filled" color="teal" leftSection={<IconSchool size={14} />} loading={props.coachBusy} onClick={() => props.onExplain!(currentMove)}>

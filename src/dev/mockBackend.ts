@@ -506,6 +506,8 @@ function mockReview(startFen: string, moves: string[]): ReviewResult {
       best: evals[i].best,
       bestSan: evals[i].bestSan,
       bestLine: evals[i].line,
+      // The scripted blunder allowed a fork (named in the review).
+      pattern: cls === "blunder" ? { id: "fork", title: "Forks", missed: false } : null,
     };
   });
   const summary = (side: Side) => {
@@ -922,6 +924,7 @@ Object.assign(handlers, {
     endgamesSolved: 0,
     courses: 0,
     books: 0,
+    patternsDue: 0,
   }),
   puzzle_finish: (a: Record<string, unknown>) => {
     if (DAILY_IDS.includes(a.puzzleId as string) && !dailyResults.has(a.puzzleId as string)) dailyResults.set(a.puzzleId as string, a.solved as boolean);

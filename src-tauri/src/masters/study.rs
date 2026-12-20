@@ -431,6 +431,7 @@ mod tests {
             best: Some(uci.into()),
             best_san: Some(san.into()),
             best_line: vec![],
+            pattern: None,
         };
         let review = ReviewResult {
             start_fen: START_FEN.into(),

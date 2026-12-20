@@ -30,9 +30,9 @@ use crate::study::plans::{self, PlanMoment, PlanSource};
 use crate::study::practice::{self, PracticeRequest, PracticeStep};
 use crate::study::store::{self, CourseInfo, LessonState, StudyResult, Tally};
 use crate::study::style::{self, PlayStyle};
-use crate::study::tactics::{self, TacticTheme, ThemeStat};
+use crate::study::tactics::{self, ThemeStat};
 use crate::study::{cache, import};
-use crate::training::puzzles::{self, Puzzle};
+use crate::training::puzzles;
 use crate::training::srs::{CardState, Grade};
 
 fn new_id(prefix: &str) -> String {
@@ -511,69 +511,6 @@ pub async fn study_results(app: AppHandle, kind: String) -> Result<Vec<StudyResu
     blocking_state(&app, move |state| store::best_results(&*state.db.get()?, &kind)).await
 }
 
-// ---- tactics ----
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct TacticThemeView {
-    pub theme: TacticTheme,
-    /// Puzzles with this theme in the database.
-    pub available: u32,
-    pub attempts: u32,
-    pub solved: u32,
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn study_tactic_themes(app: AppHandle) -> Result<Vec<TacticThemeView>> {
-    blocking_state(&app, |state| {
-        let counts = puzzles::themes(&state.puzzles).unwrap_or_default();
-        let stats = tactics::theme_stats(&*state.db.get()?)?;
-        Ok(tactics::themes()
-            .into_iter()
-            .map(|t| {
-                let available = counts.iter().find(|c| c.theme == t.id).map_or(0, |c| c.count);
-                let s = stats.iter().find(|s| s.theme == t.id);
-                TacticThemeView { available, attempts: s.map_or(0, |s| s.attempts), solved: s.map_or(0, |s| s.solved), theme: t }
-            })
-            .collect())
-    })
-    .await
-}
-
-/// A puzzle for a tactics lesson: a theme near the learner's puzzle rating,
-/// optionally from games in an opening (one of its Lichess tags).
-#[tauri::command]
-#[specta::specta]
-pub async fn study_tactic_puzzle(app: AppHandle, theme: Option<String>, opening_tags: Option<Vec<String>>) -> Result<Option<Puzzle>> {
-    blocking_state(&app, move |state| {
-        let conn = state.db.get()?;
-        let rating = puzzles::rating(&conn)?.rating;
-        let recent = puzzles::recent_ids(&conn, 300)?;
-        match opening_tags.filter(|t| !t.is_empty()) {
-            Some(tags) => {
-                for tag in tags {
-                    if let Some(p) = puzzles::next_matching(&state.puzzles, rating, theme.as_deref(), Some(&tag), &recent)? {
-                        return Ok(Some(p));
-                    }
-                }
-                Ok(None)
-            }
-            None => puzzles::next(&state.puzzles, rating, theme.as_deref(), &recent),
-        }
-    })
-    .await
-}
-
-/// The coach demonstrates a theme on a puzzle.
-#[tauri::command]
-#[specta::specta]
-pub async fn study_tactic_demo(app: AppHandle, state: State<'_, AppState>, puzzle_id: String, theme: String) -> Result<CoachScript> {
-    let coach = state.coach.resolve(&state, None)?;
-    let puzzle = blocking_state(&app, move |state| puzzles::get(&state.puzzles, &puzzle_id)).await?;
-    tactics::demo_script(&puzzle, &theme, &coach.id)
-}
-
 // ---- Lichess studies ----
 
 /// Import a public Lichess study by its link; returns the new courses.
@@ -605,6 +542,10 @@ pub struct StudyOverview {
     pub positions: Tally,
     /// Themes tried, weakest first.
     pub themes: Vec<ThemeStat>,
+    /// Missed puzzles due for review.
+    pub patterns_due: u32,
+    /// The latest Woodpecker set.
+    pub woodpecker: Option<crate::training::woodpecker::WoodpeckerSet>,
 }
 
 #[tauri::command]
@@ -626,6 +567,8 @@ pub async fn study_overview(app: AppHandle) -> Result<StudyOverview> {
             endgame_stars: mine.iter().map(|r| r.stars.unwrap_or(0)).sum(),
             positions: store::tally(&conn, "position")?,
             themes,
+            patterns_due: crate::training::pattern_review::stats(&conn, now)?.due,
+            woodpecker: crate::training::woodpecker::list(&conn)?.into_iter().next(),
         })
     })
     .await

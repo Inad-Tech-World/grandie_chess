@@ -51,12 +51,20 @@ export const commands = {
 } | null, ErrorPayload>(__TAURI_INVOKE("study_practice_hint", { fen })),
 	studyRecord: (result: StudyResult) => typedError<null, ErrorPayload>(__TAURI_INVOKE("study_record", { result })),
 	studyResults: (kind: string) => typedError<StudyResult[], ErrorPayload>(__TAURI_INVOKE("study_results", { kind })),
-	studyTacticThemes: () => typedError<TacticThemeView[], ErrorPayload>(__TAURI_INVOKE("study_tactic_themes")),
+	/**  The families and patterns, without stats. */
+	patternsCatalog: () => __TAURI_INVOKE<PatternCatalogue>("patterns_catalog"),
+	patternsHome: () => typedError<PatternsHome, ErrorPayload>(__TAURI_INVOKE("patterns_home")),
 	/**
-	 *  A puzzle for a tactics lesson: a theme near the learner's puzzle rating,
+	 *  Find the attacking sacrifices among the puzzles (once per puzzle
+	 *  download, or when the detectors improve). Progress comes as
+	 *  `ImportProgress` events with the job id "patterns".
+	 */
+	patternsPrepare: () => typedError<number, ErrorPayload>(__TAURI_INVOKE("patterns_prepare")),
+	/**
+	 *  A puzzle for a pattern lesson near the learner's puzzle rating,
 	 *  optionally from games in an opening (one of its Lichess tags).
 	 */
-	studyTacticPuzzle: (theme: string | null, openingTags: string[] | null) => typedError<{
+	patternPuzzle: (pattern: string | null, openingTags: string[] | null) => typedError<{
 	id: string,
 	/**  Position before the opponent's first move. */
 	fen: string,
@@ -69,9 +77,62 @@ export const commands = {
 	themes: string[],
 	gameUrl: string | null,
 	opening: string | null,
-} | null, ErrorPayload>(__TAURI_INVOKE("study_tactic_puzzle", { theme, openingTags })),
-	/**  The coach demonstrates a theme on a puzzle. */
-	studyTacticDemo: (puzzleId: string, theme: string) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("study_tactic_demo", { puzzleId, theme })),
+} | null, ErrorPayload>(__TAURI_INVOKE("pattern_puzzle", { pattern, openingTags })),
+	/**  The coach demonstrates a pattern on a puzzle. */
+	patternDemo: (puzzleId: string, pattern: string) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("pattern_demo", { puzzleId, pattern })),
+	/**  The missed puzzles due again, most overdue first. */
+	patternReviewDue: (limit: number) => typedError<Puzzle[], ErrorPayload>(__TAURI_INVOKE("pattern_review_due", { limit })),
+	patternReviewGrade: (puzzleId: string, solved: boolean, ms: number) => typedError<{
+	due: number | null,
+	stability: number | null,
+	difficulty: number | null,
+	elapsedDays: number,
+	scheduledDays: number,
+	reps: number,
+	lapses: number,
+	/**  0 new, 1 learning, 2 review, 3 relearning. */
+	state: number,
+	lastReview: number | null,
+} | null, ErrorPayload>(__TAURI_INVOKE("pattern_review_grade", { puzzleId, solved, ms })),
+	woodpeckerSets: () => typedError<WoodpeckerSet[], ErrorPayload>(__TAURI_INVOKE("woodpecker_sets")),
+	woodpeckerCreate: (name: string, patterns: string[], size: number) => typedError<WoodpeckerSet, ErrorPayload>(__TAURI_INVOKE("woodpecker_create", { name, patterns, size })),
+	woodpeckerNext: (setId: number) => typedError<WoodpeckerStep, ErrorPayload>(__TAURI_INVOKE("woodpecker_next", { setId })),
+	woodpeckerRecord: (setId: number, puzzleId: string, solved: boolean, ms: number) => typedError<WoodpeckerSet, ErrorPayload>(__TAURI_INVOKE("woodpecker_record", { setId, puzzleId, solved, ms })),
+	woodpeckerDelete: (setId: number) => typedError<null, ErrorPayload>(__TAURI_INVOKE("woodpecker_delete", { setId })),
+	flashNext: (level: number, exclude: string[]) => typedError<{
+	/**  "game:ply" or "puzzle:id", to avoid showing it twice. */
+	id: string,
+	fen: string,
+	pieces: number,
+	level: number,
+	/**  Where it comes from, in words ("Karpov – Kasparov, 1985"). */
+	source: string,
+} | null, ErrorPayload>(__TAURI_INVOKE("flash_next", { level, exclude })),
+	flashRecord: (level: number, fen: string, guess: string, seconds: number, source: string) => typedError<FlashScore, ErrorPayload>(__TAURI_INVOKE("flash_record", { level, fen, guess, seconds, source })),
+	flashStats: () => typedError<FlashStats, ErrorPayload>(__TAURI_INVOKE("flash_stats")),
+	structureQuestion: (focus: string | null, exclude: string[]) => typedError<{
+	/**  "game:ply", to avoid asking twice. */
+	id: string,
+	fen: string,
+	lastMove: string | null,
+	/**  The game, in words. */
+	game: string,
+	/**  The right answer. */
+	structure: string,
+	owner: Side,
+	toMove: Side,
+	/**  Four structures to choose from, the right one among them. */
+	choices: StructureChoice[],
+	/**  Three plans for the side to move. */
+	plans: string[],
+	/**  The index of the right plan. */
+	planAnswer: number,
+	/**  How the game went on, in SAN. */
+	continuation: string[],
+} | null, ErrorPayload>(__TAURI_INVOKE("structure_question", { focus, exclude })),
+	/**  Record an answer: both the structure and the plan right is a success. */
+	structureAnswer: (structure: string, named: boolean, planned: boolean) => typedError<null, ErrorPayload>(__TAURI_INVOKE("structure_answer", { structure, named, planned })),
+	structureExplain: (question: StructureQuestion) => typedError<CoachScript, ErrorPayload>(__TAURI_INVOKE("structure_explain", { question })),
 	/**  Import a public Lichess study by its link; returns the new courses. */
 	studyImport: (url: string) => typedError<number[], ErrorPayload>(__TAURI_INVOKE("study_import", { url })),
 	studyOverview: () => typedError<StudyOverview, ErrorPayload>(__TAURI_INVOKE("study_overview")),
@@ -393,8 +454,11 @@ export const commands = {
 	opening: string | null,
 } | null, ErrorPayload>(__TAURI_INVOKE("puzzle_next", { theme, rating })),
 	puzzleCheck: (puzzleId: string, index: number, uci: string) => typedError<MoveVerdict, ErrorPayload>(__TAURI_INVOKE("puzzle_check", { puzzleId, index, uci })),
-	/**  Record the outcome of a puzzle and update the puzzle rating. */
-	puzzleFinish: (puzzleId: string, solved: boolean) => typedError<PuzzleResult, ErrorPayload>(__TAURI_INVOKE("puzzle_finish", { puzzleId, solved })),
+	/**
+	 *  Record the outcome of a puzzle and update the puzzle rating; `ms` is the
+	 *  time taken. A miss comes back in the missed-pattern review.
+	 */
+	puzzleFinish: (puzzleId: string, solved: boolean, ms: number | null) => typedError<PuzzleResult, ErrorPayload>(__TAURI_INVOKE("puzzle_finish", { puzzleId, solved, ms })),
 	/**
 	 *  Today's puzzle set (chosen on the first call of the day), or `None`
 	 *  without a puzzle database.
@@ -1025,6 +1089,15 @@ export type CueKind =
 /**  Show another position directly. */
 "jump";
 
+export type CycleSummary = {
+	cycle: number,
+	attempted: number,
+	solved: number,
+	/**  Time spent solving, without the pauses between puzzles. */
+	ms: number | null,
+	complete: boolean,
+};
+
 export type DailySet = {
 	/**  The local date, YYYY-MM-DD. */
 	day: string,
@@ -1199,6 +1272,14 @@ export type ExplorerResult = {
 	opening: OpeningName | null,
 };
 
+export type Family = "tactics" | "mates" | "attacking" | "structures" | "endgame";
+
+export type FamilyInfo = {
+	id: Family,
+	title: string,
+	summary: string,
+};
+
 /**  An AI model's reading of a diagram: a draft for the user to check. */
 export type FigureReading = {
 	/**  The board as read (the board part of a FEN). */
@@ -1219,6 +1300,36 @@ export type FileChunk = {
 	data: string,
 	done: boolean,
 	size: number | null,
+};
+
+export type FlashPosition = {
+	/**  "game:ply" or "puzzle:id", to avoid showing it twice. */
+	id: string,
+	fen: string,
+	pieces: number,
+	level: number,
+	/**  Where it comes from, in words ("Karpov – Kasparov, 1985"). */
+	source: string,
+};
+
+export type FlashScore = {
+	/**  Pieces put on the right square. */
+	correct: number,
+	/**  Pieces put where the position had another piece or none. */
+	wrong: number,
+	/**  Pieces of the position left off the board. */
+	missed: number,
+	/**  0..1: right pieces over the position's pieces plus extra ones. */
+	accuracy: number | null,
+};
+
+export type FlashStats = {
+	level: number,
+	rounds: number,
+	/**  The best accuracy at each level, 1 to 4. */
+	best: (number | null)[],
+	/**  The latest accuracies, oldest first. */
+	recent: (number | null)[],
 };
 
 export type GameOutcome = {
@@ -1350,6 +1461,8 @@ export type HomeOverview = {
 	endgamesSolved: number,
 	courses: number,
 	books: number,
+	/**  Missed puzzles due again in the Patterns track. */
+	patternsDue: number,
 };
 
 /**  Progress of a database import. */
@@ -1496,6 +1609,8 @@ export type MasterPlayer = {
 	gamesInLibrary: number,
 };
 
+export type Mastery = "new" | "learning" | "solid" | "automatic";
+
 /**  A native menu item was chosen, e.g. "new_game" or "open_pgn". */
 export type MenuAction = string;
 
@@ -1549,6 +1664,11 @@ export type MoveReview = {
 	bestSan: string | null,
 	/**  The engine's line starting with its best move, in SAN. */
 	bestLine: string[],
+	/**
+	 *  For a mistake or blunder: the tactical pattern the better line had
+	 *  (missed) or the opponent's answer has (allowed), when it is a clear one.
+	 */
+	pattern?: PatternHit | null,
 };
 
 export type MoveVerdict = {
@@ -1694,6 +1814,72 @@ export type ParseStats = {
 	diagrams: number,
 	/**  ...of which have a known position. */
 	diagramsKnown: number,
+};
+
+export type Pattern = {
+	id: string,
+	family: Family,
+	source: PatternSource,
+	title: string,
+	description: string,
+	/**  What to look for on the board. */
+	signals?: string[],
+};
+
+export type PatternCatalogue = {
+	families: FamilyInfo[],
+	patterns: Pattern[],
+};
+
+/**  A pattern of Study's Patterns track, found in a review. */
+export type PatternHit = {
+	id: string,
+	title: string,
+	/**  In the better line (missed), or in the opponent's answer (allowed). */
+	missed: boolean,
+};
+
+/**  Where a pattern's examples come from. */
+export type PatternSource = 
+/**  A Lichess puzzle theme. */
+({ theme: string }) & { detector?: never; structure?: never } | 
+/**  One of our detectors, whose tag is added to the puzzles' themes. */
+({ detector: string }) & { structure?: never; theme?: never } | 
+/**  A pawn structure, found in master games. */
+({ structure: string }) & { detector?: never; theme?: never };
+
+export type PatternStats = {
+	/**  All first-sight attempts. */
+	attempts: number,
+	solved: number,
+	/**  Of the latest [`WINDOW`] attempts. */
+	recentAttempts: number,
+	recentSolved: number,
+	/**  The median time of the recent solved ones, when timed. */
+	medianMs: number | null,
+	mastery: Mastery,
+};
+
+export type PatternView = {
+	pattern: Pattern,
+	/**  Puzzles (or, for a structure, 0: they come from master games). */
+	available: number,
+	stats: PatternStats,
+};
+
+export type PatternsHome = {
+	families: FamilyInfo[],
+	patterns: PatternView[],
+	/**  Puzzles in the database (0: not downloaded). */
+	puzzles: number,
+	/**  The attacking sacrifices still need finding among the puzzles. */
+	needsPreparing: boolean,
+	review: ReviewStats,
+	/**  The latest Woodpecker set. */
+	woodpecker: WoodpeckerSet | null,
+	flash: FlashStats,
+	/**  Master games in the library (structure spotting and flash memory). */
+	masterGames: number,
 };
 
 export type PdfExtract = {
@@ -2132,6 +2318,11 @@ export type ReviewResult = {
 	keyMoments: number[],
 };
 
+export type ReviewStats = {
+	total: number,
+	due: number,
+};
+
 /**  A run of text in one style. */
 export type Run = Run_Serialize | Run_Deserialize;
 
@@ -2256,6 +2447,32 @@ export type Streak = {
 	trainedToday: boolean,
 };
 
+export type StructureChoice = {
+	id: string,
+	title: string,
+};
+
+export type StructureQuestion = {
+	/**  "game:ply", to avoid asking twice. */
+	id: string,
+	fen: string,
+	lastMove: string | null,
+	/**  The game, in words. */
+	game: string,
+	/**  The right answer. */
+	structure: string,
+	owner: Side,
+	toMove: Side,
+	/**  Four structures to choose from, the right one among them. */
+	choices: StructureChoice[],
+	/**  Three plans for the side to move. */
+	plans: string[],
+	/**  The index of the right plan. */
+	planAnswer: number,
+	/**  How the game went on, in SAN. */
+	continuation: string[],
+};
+
 /**
  *  Who the user is in the moves being explained, so that "you" is always
  *  the user: their own move in a puzzle, a game in progress or training
@@ -2291,6 +2508,10 @@ export type StudyOverview = {
 	positions: Tally,
 	/**  Themes tried, weakest first. */
 	themes: ThemeStat[],
+	/**  Missed puzzles due for review. */
+	patternsDue: number,
+	/**  The latest Woodpecker set. */
+	woodpecker: WoodpeckerSet | null,
 };
 
 /**
@@ -2372,22 +2593,6 @@ export type StyleUnit = {
 	practice: StylePractice[],
 };
 
-export type TacticTheme = {
-	/**  The Lichess puzzle theme. */
-	id: string,
-	title: string,
-	description: string,
-	track: Track,
-};
-
-export type TacticThemeView = {
-	theme: TacticTheme,
-	/**  Puzzles with this theme in the database. */
-	available: number,
-	attempts: number,
-	solved: number,
-};
-
 /**  How many results of a kind were recorded, and how many succeeded. */
 export type Tally = {
 	tries: number,
@@ -2419,8 +2624,6 @@ export type Totals = {
 	puzzlesAttempted: number,
 	puzzlesSolved: number,
 };
-
-export type Track = "middlegame" | "endgame";
 
 export type TreeNode = {
 	id: number,
@@ -2488,6 +2691,27 @@ export type Wdl = {
 	w: number,
 	d: number,
 	l: number,
+};
+
+export type WoodpeckerSet = {
+	id: number,
+	name: string,
+	patterns: string[],
+	size: number,
+	createdAt: number,
+	/**  The cycle in progress (or about to start), from 1. */
+	cycle: number,
+	/**  Puzzles done in that cycle: the next one's index. */
+	position: number,
+	/**  Half the previous cycle's time, from the second cycle on. */
+	targetMs: number | null,
+	cycles: CycleSummary[],
+};
+
+export type WoodpeckerStep = {
+	set: WoodpeckerSet,
+	/**  The next puzzle of the cycle. */
+	puzzle: Puzzle | null,
 };
 
 /* Tauri Specta runtime */

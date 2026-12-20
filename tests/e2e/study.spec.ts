@@ -53,9 +53,9 @@ test("an endgame is played towards its goal, with stars", async ({ page }) => {
   await expect(page.getByLabel("3 stars")).toBeVisible();
 });
 
-test("a tactics lesson shows an example, then puzzles to solve", async ({ page }) => {
-  await page.getByRole("button", { name: "Train tactics" }).click();
-  await expect(page.getByRole("heading", { name: "Middlegame tactics" })).toBeVisible();
+test("a pattern lesson shows an example, then timed puzzles to solve", async ({ page }) => {
+  await page.getByRole("button", { name: "Train patterns" }).click();
+  await expect(page.getByRole("heading", { name: "Patterns", exact: true })).toBeVisible();
   await page.locator(".study-opening").filter({ hasText: "Forks" }).getByRole("button", { name: "Start the lesson" }).click();
   // The coach's example plays, then the first puzzle is set up.
   await expect(page.getByText(/Find the best move for Black/)).toBeVisible({ timeout: 10_000 });
@@ -63,6 +63,8 @@ test("a tactics lesson shows an example, then puzzles to solve", async ({ page }
   // The opponent's reply (Qxd8+) lands before the last move.
   await expect(page.locator(".board-box")).toHaveAttribute("data-fen", /^3Q2k1/);
   await dragMove(page, "f6", "d8");
-  await expect(page.getByText("Solved!")).toBeVisible();
+  await expect(page.getByText(/^Solved in [\d.]+ s!$/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Next puzzle" })).toBeVisible();
+  // The lesson's pattern: what to look for.
+  await expect(page.getByText("What to look for")).toBeVisible();
 });

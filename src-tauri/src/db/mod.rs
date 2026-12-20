@@ -364,6 +364,64 @@ const MIGRATIONS: &[&str] = &[
         created_at INTEGER NOT NULL
     );
     "#,
+    // 9: the Patterns track: solve times, Woodpecker sets and their cycles,
+    // missed puzzles brought back with spaced repetition, and flash-memory
+    // rounds.
+    r#"
+    ALTER TABLE puzzle_attempts ADD COLUMN ms INTEGER;
+
+    CREATE TABLE woodpecker_sets (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        -- Space-separated pattern ids the set was built from.
+        patterns TEXT NOT NULL,
+        -- Space-separated puzzle ids, in solving order.
+        puzzle_ids TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE woodpecker_attempts (
+        set_id INTEGER NOT NULL REFERENCES woodpecker_sets (id) ON DELETE CASCADE,
+        cycle INTEGER NOT NULL,
+        idx INTEGER NOT NULL,
+        puzzle_id TEXT NOT NULL,
+        themes TEXT NOT NULL,
+        solved INTEGER NOT NULL,
+        ms INTEGER NOT NULL,
+        at INTEGER NOT NULL,
+        PRIMARY KEY (set_id, cycle, idx)
+    );
+    CREATE INDEX woodpecker_attempts_at ON woodpecker_attempts (at);
+
+    CREATE TABLE pattern_cards (
+        puzzle_id TEXT PRIMARY KEY,
+        themes TEXT NOT NULL,
+        due REAL NOT NULL,
+        stability REAL NOT NULL DEFAULT 0,
+        difficulty REAL NOT NULL DEFAULT 0,
+        elapsed_days INTEGER NOT NULL DEFAULT 0,
+        scheduled_days INTEGER NOT NULL DEFAULT 0,
+        reps INTEGER NOT NULL DEFAULT 0,
+        lapses INTEGER NOT NULL DEFAULT 0,
+        state INTEGER NOT NULL DEFAULT 0,
+        last_review REAL,
+        created_at INTEGER NOT NULL
+    );
+    CREATE INDEX pattern_cards_due ON pattern_cards (due);
+
+    CREATE TABLE flash_rounds (
+        id INTEGER PRIMARY KEY,
+        level INTEGER NOT NULL,
+        pieces INTEGER NOT NULL,
+        seconds INTEGER NOT NULL,
+        correct INTEGER NOT NULL,
+        wrong INTEGER NOT NULL,
+        missed INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        at INTEGER NOT NULL
+    );
+    CREATE INDEX flash_rounds_at ON flash_rounds (at);
+    "#,
 ];
 
 /// Work a migration's SQL can't do, run in the same transaction.
@@ -457,6 +515,28 @@ mod tests {
         assert_eq!(v as usize, MIGRATIONS.len());
         migrate(&mut conn).unwrap();
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM games", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 0);
+    }
+
+    #[test]
+    fn version_8_databases_keep_their_puzzle_history() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        configure(&mut conn).unwrap();
+        for sql in &MIGRATIONS[..8] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 8).unwrap();
+        conn.execute(
+            "INSERT INTO puzzle_attempts (puzzle_id, solved, puzzle_rating, themes, rating_before, rating_after, attempted_at)
+             VALUES ('p1', 1, 1500, 'fork', 1500, 1510, 100)",
+            [],
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let (id, ms): (String, Option<i64>) =
+            conn.query_row("SELECT puzzle_id, ms FROM puzzle_attempts", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!((id.as_str(), ms), ("p1", None));
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM pattern_cards", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 0);
     }
 

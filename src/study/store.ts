@@ -2,7 +2,8 @@
 // section and coming back returns to the same place.
 
 import { create } from "zustand";
-import type { OpeningStyle, Side } from "../lib/api";
+import { useApp } from "../stores/app";
+import type { Family, OpeningStyle, Side } from "../lib/api";
 
 /** A position to play out towards a goal (an endgame, the end of a lesson,
  *  an imported practice chapter). */
@@ -30,8 +31,13 @@ export type StudyView =
   | { kind: "test"; courseId: number | null }
   | { kind: "endgames" }
   | { kind: "practice"; target: PracticeTarget; back: StudyView }
-  | { kind: "tactics"; track: "middlegame" | "endgame" }
-  | { kind: "tacticsLesson"; theme: string | null; title: string; openingTags: string[] | null; back: StudyView }
+  | { kind: "patterns"; family: Family }
+  /** Puzzles of a pattern (or, with `pattern` null, from an opening's games). */
+  | { kind: "patternLesson"; pattern: string | null; title: string; openingTags: string[] | null; back: StudyView }
+  | { kind: "patternReview" }
+  | { kind: "woodpecker"; setId: number | null }
+  | { kind: "flash" }
+  | { kind: "structures"; focus: string | null }
   | { kind: "style"; styleId: string }
   | { kind: "styleUnit"; styleId: string; unitId: string }
   | { kind: "styleLesson"; styleId: string; unitId: string; lessonId: string; title: string }
@@ -46,3 +52,9 @@ export const useStudy = create<StudyStore>()((set) => ({
   view: { kind: "home" },
   go: (view) => set({ view }),
 }));
+
+/** Open the Study section on `view`, from anywhere in the app. */
+export function openStudyView(view: StudyView) {
+  useStudy.getState().go(view);
+  useApp.getState().setSection("study");
+}

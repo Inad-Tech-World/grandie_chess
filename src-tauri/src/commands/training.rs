@@ -117,7 +117,7 @@ pub async fn puzzles_download(app: AppHandle, state: State<'_, AppState>, filter
         let kept = super::blocking(move || -> Result<u64> {
             let file = std::fs::File::open(&path)?;
             let decoder = zstd::Decoder::new(std::io::BufReader::new(file))?;
-            puzzles::import_csv(&pool, decoder, filter, |read, kept| {
+            let kept = puzzles::import_csv(&pool, decoder, filter, |read, kept| {
                 let _ = ImportProgress {
                     job_id: "puzzles".into(),
                     phase: "Importing puzzles".into(),
@@ -126,7 +126,19 @@ pub async fn puzzles_download(app: AppHandle, state: State<'_, AppState>, filter
                     bytes: 0.0,
                 }
                 .emit(&app2);
-            })
+            })?;
+            // The Patterns track's own tags (Greek gift, exchange sacrifices...).
+            puzzles::tag_patterns(&pool, crate::coach::motifs::DETECTOR_TAGS, crate::coach::motifs::puzzle_tags, |done, total| {
+                let _ = ImportProgress {
+                    job_id: "puzzles".into(),
+                    phase: "Finding the attacking sacrifices".into(),
+                    seen: done.min(u32::MAX as u64) as u32,
+                    imported: total.min(u32::MAX as u64) as u32,
+                    bytes: 0.0,
+                }
+                .emit(&app2);
+            })?;
+            Ok(kept)
         })
         .await?;
         Ok(kept as u32)
@@ -162,13 +174,20 @@ pub async fn puzzle_check(app: AppHandle, puzzle_id: String, index: u32, uci: St
     blocking_state(&app, move |state| puzzles::check_move(&puzzles::get(&state.puzzles, &puzzle_id)?, index as usize, &uci)).await
 }
 
-/// Record the outcome of a puzzle and update the puzzle rating.
+/// Record the outcome of a puzzle and update the puzzle rating; `ms` is the
+/// time taken. A miss comes back in the missed-pattern review.
 #[tauri::command]
 #[specta::specta]
-pub async fn puzzle_finish(app: AppHandle, puzzle_id: String, solved: bool) -> Result<PuzzleResult> {
+pub async fn puzzle_finish(app: AppHandle, puzzle_id: String, solved: bool, ms: Option<u32>) -> Result<PuzzleResult> {
     blocking_state(&app, move |state| {
         let p = puzzles::get(&state.puzzles, &puzzle_id)?;
-        puzzles::record_attempt(&*state.db.get()?, &p, solved, crate::db::now_secs())
+        let conn = state.db.get()?;
+        let now = crate::db::now_secs();
+        let result = puzzles::record_attempt(&conn, &p, solved, ms, now)?;
+        if !solved {
+            crate::training::pattern_review::add_miss(&conn, &p, now)?;
+        }
+        Ok(result)
     })
     .await
 }

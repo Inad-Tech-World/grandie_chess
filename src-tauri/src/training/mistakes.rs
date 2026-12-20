@@ -202,6 +202,7 @@ mod tests {
                     best: Some("e2e4".into()),
                     best_san: Some("e4".into()),
                     best_line: vec!["e4".into(), "e5".into()],
+                    pattern: None,
                 },
                 MoveReview {
                     ply: 2,
@@ -215,6 +216,7 @@ mod tests {
                     best: Some("d7d5".into()),
                     best_san: Some("d5".into()),
                     best_line: vec![],
+                    pattern: None,
                 },
             ],
             white: SideSummary::default(),

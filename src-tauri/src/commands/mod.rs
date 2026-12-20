@@ -15,6 +15,7 @@ pub mod engines;
 pub mod files;
 pub mod home;
 pub mod masters;
+pub mod patterns;
 pub mod play;
 pub mod review;
 pub mod study;

@@ -23,6 +23,9 @@ const ACTIVITY: &[&str] = &[
     "SELECT learned_at FROM study_lessons WHERE learned_at >= ?1",
     "SELECT CAST(last_review AS INTEGER) FROM study_cards WHERE last_review >= ?1",
     "SELECT last_review FROM mistake_cards WHERE last_review >= ?1",
+    "SELECT CAST(last_review AS INTEGER) FROM pattern_cards WHERE last_review >= ?1",
+    "SELECT at FROM woodpecker_attempts WHERE at >= ?1",
+    "SELECT at FROM flash_rounds WHERE at >= ?1",
     "SELECT played_at FROM games WHERE collection = 'mine' AND opponent_level IS NOT NULL AND played_at >= ?1",
 ];
 

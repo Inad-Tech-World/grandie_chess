@@ -80,6 +80,34 @@ pub struct MoveReview {
     pub best_san: Option<String>,
     /// The engine's line starting with its best move, in SAN.
     pub best_line: Vec<String>,
+    /// For a mistake or blunder: the tactical pattern the better line had
+    /// (missed) or the opponent's answer has (allowed), when it is a clear one.
+    #[serde(default)]
+    pub pattern: Option<PatternHit>,
+}
+
+/// A pattern of Study's Patterns track, found in a review.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PatternHit {
+    pub id: String,
+    pub title: String,
+    /// In the better line (missed), or in the opponent's answer (allowed).
+    pub missed: bool,
+}
+
+/// The pattern of a mistake: a winning tactic missed (when the position
+/// offered one), else one the move allowed.
+pub fn pattern_of(class: MoveClass, before: &PositionEval, after: &PositionEval, best_win: f64) -> Option<PatternHit> {
+    if !matches!(class, MoveClass::Mistake | MoveClass::Blunder) {
+        return None;
+    }
+    let hit = |id: &str, missed| PatternHit { id: id.to_string(), title: crate::study::patterns::title(id), missed };
+    let missed = (best_win >= 60.0).then(|| crate::coach::motifs::detect_san(&before.fen, &before.line)).flatten();
+    match missed {
+        Some(id) => Some(hit(id, true)),
+        None => crate::coach::motifs::detect_san(&after.fen, &after.line).map(|id| hit(id, false)),
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
@@ -211,18 +239,20 @@ pub fn summarise(start_fen: &str, moves: &[String], evals: Vec<PositionEval>, en
             played_best,
             sacrificed: if played_best { sacrifice(&pos, uci, after.best.as_deref()) } else { 0 },
         };
+        let class = classify(&facts);
         reviews.push(MoveReview {
             ply: i as u32 + 1,
             side: mover,
             uci: uci.clone(),
             san,
-            class: classify(&facts),
+            class,
             win_before: best_win,
             win_after: played_win,
             accuracy: move_accuracy(best_win, played_win),
             best: before.best.clone(),
             best_san: before.best_san.clone(),
             best_line: before.line.clone(),
+            pattern: pattern_of(class, before, after, best_win),
         });
         pos.play_unchecked(m);
     }
@@ -312,6 +342,40 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn eval_at(fen: &str, line: &[&str]) -> PositionEval {
+        PositionEval {
+            ply: 0,
+            fen: fen.into(),
+            white_win: 50.0,
+            score: None,
+            best: None,
+            best_san: None,
+            line: line.iter().map(|s| s.to_string()).collect(),
+            second_white_win: None,
+        }
+    }
+
+    #[test]
+    fn a_blunder_names_the_fork_it_allows() {
+        let before = eval_at("r1bqkbnr/pppp1ppp/8/4p3/1n2P3/8/PPPP1PPP/RNBQKBNR w KQkq - 2 3", &["Na3", "Nf6"]);
+        let after = eval_at("r1bqkbnr/pppp1ppp/8/4p3/1n2P3/7P/PPPP1PP1/RNBQKBNR b KQkq - 0 3", &["Nxc2+", "Ke2", "Nxa1"]);
+        let hit = pattern_of(MoveClass::Blunder, &before, &after, 50.0).unwrap();
+        assert_eq!((hit.id.as_str(), hit.title.as_str(), hit.missed), ("fork", "Forks", false));
+        assert!(pattern_of(MoveClass::Inaccuracy, &before, &after, 50.0).is_none(), "only mistakes and blunders");
+        // A winning back-rank mate passed up is "missed".
+        let mate = eval_at("6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1", &["Re8#"]);
+        let quiet = eval_at("6k1/5ppp/8/8/8/8/5PPP/3R2K1 b - - 1 1", &["Kf8"]);
+        let hit = pattern_of(MoveClass::Mistake, &mate, &quiet, 100.0).unwrap();
+        assert_eq!((hit.id.as_str(), hit.missed), ("backRankMate", true));
+    }
+
+    #[test]
+    fn reviews_saved_before_patterns_still_load() {
+        let old = r#"{"ply":1,"side":"white","uci":"e2e4","san":"e4","class":"best","winBefore":50,"winAfter":50,"accuracy":100,"best":"e2e4","bestSan":"e4","bestLine":["e4"]}"#;
+        let m: MoveReview = serde_json::from_str(old).unwrap();
+        assert!(m.pattern.is_none());
+    }
     use crate::game::position::START_FEN;
 
     fn eval(ply: u32, white_win: f64, best: &str) -> PositionEval {

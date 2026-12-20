@@ -240,7 +240,7 @@ export function CoursePage({ courseId }: { courseId: number }) {
             <Button
               variant="light"
               onClick={() =>
-                go({ kind: "tacticsLesson", theme: null, title: `Tactics: ${course.name}`, openingTags: view.openingTags, back: { kind: "course", courseId } })
+                go({ kind: "patternLesson", pattern: null, title: `Tactics: ${course.name}`, openingTags: view.openingTags, back: { kind: "course", courseId } })
               }
             >
               Start

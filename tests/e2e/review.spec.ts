@@ -26,6 +26,9 @@ test("a finished game opens a review that flags the blunder with the better move
   const feedback = page.getByLabel("Move feedback");
   await expect(feedback).toContainText("blunder");
   await expect(feedback).toContainText("best was");
+  // The pattern the blunder allowed is named, with a way to train it.
+  await expect(feedback.getByLabel("Pattern")).toContainText("Allowed: Forks");
+  await expect(feedback.getByRole("button", { name: "Train this pattern" })).toBeVisible();
   await expect(page.getByLabel("Evaluation graph")).toBeVisible();
 
   await feedback.getByRole("button", { name: "Retry this position" }).click();

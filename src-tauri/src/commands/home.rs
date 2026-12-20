@@ -56,6 +56,8 @@ pub struct HomeOverview {
     pub endgames_solved: u32,
     pub courses: u32,
     pub books: u32,
+    /// Missed puzzles due again in the Patterns track.
+    pub patterns_due: u32,
 }
 
 /// UCI moves from the initial position as numbered SAN, at most `max` half-moves.
@@ -142,6 +144,7 @@ pub fn overview(conn: &rusqlite::Connection, puzzle_count: u32, now: i64, offset
         endgames_solved,
         courses: courses.len() as u32,
         books,
+        patterns_due: crate::training::pattern_review::stats(conn, now)?.due,
     })
 }
 

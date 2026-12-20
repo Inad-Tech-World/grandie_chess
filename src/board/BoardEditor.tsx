@@ -41,11 +41,13 @@ interface BoardEditorProps {
   onTurnChange: (turn: Side) => void;
   /** Called with the board part of the FEN whenever it changes. */
   onChange: (boardFen: string) => void;
+  /** Show the side-to-move switch (default true). */
+  showTurn?: boolean;
 }
 
 /** Free-placement board: drag pieces, drop them off to delete, or pick a
  *  piece from the palette and click squares to place it. */
-export function BoardEditor({ initialBoard, resetToken, size, turn, onTurnChange, onChange }: BoardEditorProps) {
+export function BoardEditor({ initialBoard, resetToken, size, turn, onTurnChange, onChange, showTurn = true }: BoardEditorProps) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const [brush, setBrush] = useState<Piece | "erase" | null>(null);
@@ -128,15 +130,17 @@ export function BoardEditor({ initialBoard, resetToken, size, turn, onTurnChange
             </ActionIcon>
           </Tooltip>
         </Group>
-        <SegmentedControl
-          size="xs"
-          value={turn}
-          onChange={(v) => onTurnChange(v as Side)}
-          data={[
-            { value: "white", label: "White to move" },
-            { value: "black", label: "Black to move" },
-          ]}
-        />
+        {showTurn && (
+          <SegmentedControl
+            size="xs"
+            value={turn}
+            onChange={(v) => onTurnChange(v as Side)}
+            data={[
+              { value: "white", label: "White to move" },
+              { value: "black", label: "Black to move" },
+            ]}
+          />
+        )}
       </Group>
     </div>
   );

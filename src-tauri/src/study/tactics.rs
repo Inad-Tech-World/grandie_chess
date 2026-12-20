@@ -1,83 +1,22 @@
-//! Tactics lessons from the puzzle database (Lichess puzzles, CC0): a theme
-//! is demonstrated by the coach once, then practised on puzzles near the
-//! learner's rating. Accuracy per theme comes from the puzzle history.
+//! Tactics lessons from the puzzle database (Lichess puzzles, CC0): a
+//! pattern is demonstrated by the coach once, then practised on puzzles near
+//! the learner's rating. Accuracy per theme comes from the puzzle history.
+//! The patterns themselves are listed in [`super::patterns`].
 
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use shakmaty::Position;
 use specta::Type;
 
+use super::patterns;
 use crate::coach::facts::{color_name, line_facts};
 use crate::coach::script::{CoachScript, SayRole, ScriptBuilder};
 use crate::error::Result;
 use crate::game::position::{parse_fen, parse_uci, san_of};
 use crate::training::puzzles::Puzzle;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub enum Track {
-    Middlegame,
-    Endgame,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct TacticTheme {
-    /// The Lichess puzzle theme.
-    pub id: String,
-    pub title: String,
-    pub description: String,
-    pub track: Track,
-}
-
-const THEMES: &[(&str, &str, &str, Track)] = &[
-    ("fork", "Forks", "One piece attacks two at once; only one can be saved.", Track::Middlegame),
-    ("pin", "Pins", "A piece can't move without exposing a more valuable one behind it.", Track::Middlegame),
-    ("skewer", "Skewers", "A pin the other way round: the valuable piece in front must move, and the one behind falls.", Track::Middlegame),
-    ("discoveredAttack", "Discovered attacks", "Moving one piece unmasks an attack by another.", Track::Middlegame),
-    ("doubleCheck", "Double checks", "Two pieces give check at once: only the king can move.", Track::Middlegame),
-    ("deflection", "Deflection", "Lure a defender away from what it protects.", Track::Middlegame),
-    ("attraction", "Attraction", "Force a piece, often the king, onto a fatal square.", Track::Middlegame),
-    ("clearance", "Clearance", "Clear a square or a line for another piece.", Track::Middlegame),
-    ("interference", "Interference", "Put a piece between an enemy piece and what it defends.", Track::Middlegame),
-    ("intermezzo", "In-between moves", "Before the expected move, a stronger one in between.", Track::Middlegame),
-    ("xRayAttack", "X-ray attacks", "A piece attacks or defends through another.", Track::Middlegame),
-    ("sacrifice", "Sacrifices", "Give material to gain more, or to mate.", Track::Middlegame),
-    ("trappedPiece", "Trapped pieces", "A piece with no safe squares left.", Track::Middlegame),
-    ("hangingPiece", "Hanging pieces", "Spot the undefended piece and take it.", Track::Middlegame),
-    ("capturingDefender", "Removing the defender", "Take the piece that holds the position together.", Track::Middlegame),
-    ("attackingF2F7", "Attacking f2 and f7", "The weakest squares at the start of the game.", Track::Middlegame),
-    ("kingsideAttack", "Kingside attacks", "Break through to the castled king.", Track::Middlegame),
-    ("exposedKing", "Exposed king", "Hunt a king that has lost its shelter.", Track::Middlegame),
-    ("quietMove", "Quiet moves", "No check, no capture, but decisive.", Track::Middlegame),
-    ("defensiveMove", "Defensive moves", "Find the only move that saves the position.", Track::Middlegame),
-    ("backRankMate", "Back-rank mates", "A king hemmed in by its own pawns.", Track::Middlegame),
-    ("smotheredMate", "Smothered mates", "A knight mates a king surrounded by its own pieces.", Track::Middlegame),
-    ("mateIn2", "Mate in two", "Two moves to checkmate.", Track::Middlegame),
-    ("mateIn3", "Mate in three", "Three moves to checkmate.", Track::Middlegame),
-    ("pawnEndgame", "Pawn endgames", "Kings and pawns: every tempo counts.", Track::Endgame),
-    ("rookEndgame", "Rook endgames", "The most common endgames of all.", Track::Endgame),
-    ("bishopEndgame", "Bishop endgames", "Bishops and pawns.", Track::Endgame),
-    ("knightEndgame", "Knight endgames", "Knights and pawns.", Track::Endgame),
-    ("queenEndgame", "Queen endgames", "Queens and pawns: checks everywhere.", Track::Endgame),
-    ("promotion", "Promotion", "Get a pawn through to the last rank.", Track::Endgame),
-    ("zugzwang", "Zugzwang", "Every move makes things worse for the side to move.", Track::Endgame),
-];
-
-pub fn themes() -> Vec<TacticTheme> {
-    THEMES
-        .iter()
-        .map(|(id, title, description, track)| TacticTheme {
-            id: id.to_string(),
-            title: title.to_string(),
-            description: description.to_string(),
-            track: *track,
-        })
-        .collect()
-}
-
 pub fn theme_title(id: &str) -> String {
-    THEMES.iter().find(|t| t.0 == id).map(|t| t.1.to_string()).unwrap_or_else(|| id.to_string())
+    patterns::title(id)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -88,11 +27,11 @@ pub struct ThemeStat {
     pub solved: u32,
 }
 
-/// Puzzles tried and solved per theme of the catalogue.
+/// Puzzles tried and solved per puzzle pattern of the catalogue.
 pub fn theme_stats(conn: &Connection) -> Result<Vec<ThemeStat>> {
     let mut stmt = conn.prepare("SELECT COUNT(*), COALESCE(SUM(solved), 0) FROM puzzle_attempts WHERE (' ' || themes || ' ') LIKE ?1")?;
     let mut out = Vec::new();
-    for (id, ..) in THEMES {
+    for id in patterns::puzzle_patterns().map(|p| p.id.as_str()) {
         let (attempts, solved): (u32, u32) = stmt.query_row(params![format!("% {id} %")], |r| Ok((r.get(0)?, r.get(1)?)))?;
         out.push(ThemeStat { theme: id.to_string(), attempts, solved });
     }
@@ -112,7 +51,8 @@ pub fn opening_tags(name: &str) -> Vec<String> {
 }
 
 /// The coach shows a puzzle's solution: the opponent's move, then the
-/// winning idea, move by move.
+/// winning idea, move by move. With the pattern's first signal, the coach
+/// says what to look for before the key move.
 pub fn demo_script(puzzle: &Puzzle, theme: &str, coach_id: &str) -> Result<CoachScript> {
     let start = parse_fen(&puzzle.fen)?;
     let first = parse_uci(&start, puzzle.moves.first().map(String::as_str).unwrap_or_default())?;
@@ -128,9 +68,19 @@ pub fn demo_script(puzzle: &Puzzle, theme: &str, coach_id: &str) -> Result<Coach
     }
     let facts = line_facts(&pos, &sans);
     let mut b = ScriptBuilder::new(&puzzle.fen, None)?;
-    b.say(SayRole::Intro, format!("Here is an example of {}. Watch the move before it.", theme_title(theme).to_lowercase()));
+    b.say(SayRole::Intro, format!("Here is an example of {}. Watch the move before it.", in_sentence(&theme_title(theme))));
     b.play_san(&san_of(&start, first));
-    b.say(SayRole::Idea, format!("Now {} to play finds the idea.", color_name(solver)));
+    // Signals are written from White's side: told from Black's when Black solves.
+    let signal = patterns::pattern(theme).and_then(|p| p.signals.first()).map(|s| match solver {
+        shakmaty::Color::White => s.clone(),
+        shakmaty::Color::Black => patterns::mirror_squares(s),
+    });
+    match signal {
+        Some(signal) => {
+            b.say(SayRole::Idea, format!("What to look for: {}. {} to play finds the idea.", lower_first(&signal), color_name(solver)))
+        }
+        None => b.say(SayRole::Idea, format!("Now {} to play finds the idea.", color_name(solver))),
+    };
     let mut first_move = true;
     for (k, san) in sans.iter().enumerate() {
         b.play_san(san);
@@ -172,6 +122,33 @@ pub fn demo_script(puzzle: &Puzzle, theme: &str, coach_id: &str) -> Result<Coach
     ))
 }
 
+/// A pattern's name inside a sentence: "forks", "a dovetail mate",
+/// "Anastasia's mate", "the Greek gift".
+fn in_sentence(title: &str) -> String {
+    if let Some(rest) = title.strip_prefix("The ") {
+        return format!("the {rest}");
+    }
+    let first = title.split_whitespace().next().unwrap_or_default();
+    if first.ends_with("'s") {
+        return title.to_string();
+    }
+    let proper = matches!(first, "Opera" | "Arabian" | "Vuković" | "Balestra");
+    let text = if proper { title.to_string() } else { lower_first(title) };
+    if title.ends_with(" mate") {
+        let article = if text.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) { "an" } else { "a" };
+        return format!("{article} {text}");
+    }
+    text
+}
+
+fn lower_first(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_lowercase().chain(c).collect(),
+        None => String::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,6 +182,37 @@ mod tests {
         assert!(said.last().unwrap().starts_with("White comes out a piece or more ahead."), "{said:?}");
         // The board is left after the opponent's move, ready for the learner.
         assert_eq!(script.return_last_move.as_deref(), Some("f8e8"));
+    }
+
+    #[test]
+    fn the_hint_is_told_from_the_solvers_side() {
+        // Black's Greek gift: ...Bxh2+ against a king on g1.
+        let puzzle = Puzzle {
+            id: "g1".into(),
+            fen: "rnbqk2r/ppp2ppp/3b1n2/3p4/3Pp3/4P3/PPPNBPPP/R1BQ1RK1 w kq - 0 8".into(),
+            moves: ["c2c4", "d6h2", "g1h2", "f6g4", "h2g1", "d8h4"].iter().map(|s| s.to_string()).collect(),
+            rating: 1500,
+            deviation: 80,
+            popularity: 90,
+            plays: 1000,
+            themes: vec!["greekGift".into()],
+            game_url: None,
+            opening: None,
+        };
+        let script = demo_script(&puzzle, "greekGift", "stockfish").unwrap();
+        let said: Vec<&str> = script.says().map(|(_, _, t)| t).collect();
+        assert!(said.contains(&"What to look for: bishop aimed at h2, king castled on g1. Black to play finds the idea."), "{said:?}");
+    }
+
+    #[test]
+    fn pattern_names_read_well_in_a_sentence() {
+        assert_eq!(in_sentence("Forks"), "forks");
+        assert_eq!(in_sentence("Dovetail mate"), "a dovetail mate");
+        assert_eq!(in_sentence("Opera mate"), "an Opera mate");
+        assert_eq!(in_sentence("Epaulette mate"), "an epaulette mate");
+        assert_eq!(in_sentence("Anastasia's mate"), "Anastasia's mate");
+        assert_eq!(in_sentence("The Greek gift"), "the Greek gift");
+        assert_eq!(in_sentence("Mate in two"), "mate in two");
     }
 
     #[test]

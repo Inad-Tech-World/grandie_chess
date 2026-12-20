@@ -7,9 +7,11 @@
 pub mod chat;
 pub mod engine;
 pub mod facts;
+pub mod motifs;
 pub mod narrate;
 pub mod positional;
 pub mod script;
+pub mod structures;
 
 use serde::{Deserialize, Serialize};
 use shakmaty::{Color, Position};
@@ -272,6 +274,33 @@ fn material_words(n: i32) -> String {
 
 /// What a line achieves, in one sentence, from its first mover's view.
 /// `them` is the other side.
+/// A pattern's name in a sentence, for the patterns worth naming to a
+/// player ("a fork"); a plain "mate in two" isn't.
+fn pattern_words(id: &str) -> Option<(&'static str, bool)> {
+    Some(match id {
+        "fork" => ("a fork", false),
+        "discoveredAttack" => ("a discovered attack", false),
+        "discoveredCheck" => ("a discovered check", false),
+        "doubleCheck" => ("a double check", false),
+        "greekGift" => ("the Greek gift", false),
+        "backRankMate" => ("a back-rank mate", true),
+        "smotheredMate" => ("a smothered mate", true),
+        _ => return None,
+    })
+}
+
+/// The end of a sentence about a line: ", a fork, winning the rook." or,
+/// for a named mate, ": a back-rank mate."
+fn with_pattern(pattern: Option<(&'static str, bool)>, outcome: Option<String>) -> String {
+    match (pattern, outcome) {
+        (Some((name, true)), _) => format!(": {name}."),
+        (Some((name, false)), Some(o)) => format!(": {name}, {o}"),
+        (Some((name, false)), None) => format!(": {name}."),
+        (None, Some(o)) => format!(", {o}"),
+        (None, None) => ".".into(),
+    }
+}
+
 fn line_outcome(f: &LineFacts, them: &Person) -> Option<String> {
     if f.mate {
         return Some("and that's checkmate.".into());
@@ -326,6 +355,9 @@ pub fn explain_move_script(
     after.play_unchecked(m);
     let reply = line_facts(&after, &ctx.reply_line);
     let better = line_facts(&pos, &ctx.best_line);
+    // The tactical patterns of both lines, named when they are clear ones.
+    let allowed_pattern = motifs::detect_san(&fen_of(&after), &ctx.reply_line).and_then(pattern_words);
+    let missed_pattern = motifs::detect_san(&ctx.fen_before, &ctx.best_line).and_then(pattern_words);
     let best_san = ctx.best_line.first().cloned();
     // Who moved and who answers, as the coach names them: "you" is always
     // the student.
@@ -350,7 +382,7 @@ pub fn explain_move_script(
         let theirs = eval_words(100.0 - ctx.win_after);
         match ctx.reply_line.first() {
             Some(r) => {
-                let outcome = line_outcome(&reply.clone(), &me).map(|o| format!(", {o}")).unwrap_or_else(|| ".".into());
+                let outcome = with_pattern(allowed_pattern, line_outcome(&reply.clone(), &me));
                 let answer =
                     if them.is_you() { format!("You can answer {r}{outcome}") } else { format!("{} answers {r}{outcome}", them.subject()) };
                 b.say(SayRole::Refutation, answer);
@@ -366,7 +398,7 @@ pub fn explain_move_script(
         b.back_to_start();
         if let Some(best) = &best_san {
             b.shapes(CoachShape::arrow(&san_to_uci(&pos, best).unwrap_or_default(), "green").into_iter().collect());
-            let why = line_outcome(&better, &them).map(|o| format!(", {o}")).unwrap_or_else(|| ".".into());
+            let why = with_pattern(missed_pattern, line_outcome(&better, &them));
             let kept = eval_words(ctx.win_before);
             let (better_say, summary) = match (&me, them.is_you()) {
                 (Person::You, _) => (format!("Instead, {best} was stronger{why}"), format!("With this line you'd stay {kept}.")),
@@ -634,6 +666,25 @@ mod tests {
         assert_eq!(script.return_fen, fen);
     }
 
+    #[test]
+    fn the_coach_names_the_fork_a_blunder_allows() {
+        // 3. h3?? lets ...Nxc2+ fork the king and the rook.
+        let fen = "r1bqkbnr/pppp1ppp/8/4p3/1n2P3/8/PPPP1PPP/RNBQKBNR w KQkq - 2 3";
+        let ctx = MoveContext {
+            fen_before: fen.into(),
+            last_move_before: None,
+            played: "h2h3".into(),
+            best_line: vec!["Na3".into(), "Nf6".into()],
+            reply_line: vec!["Nxc2+".into(), "Ke2".into(), "Nxa1".into()],
+            win_before: 50.0,
+            win_after: 8.0,
+            class: MoveClass::Blunder,
+        };
+        let (script, _) = explain_move_script("t".into(), &coach(), &ctx, fen, None, Student::Mover, &Players::default()).unwrap();
+        let said: Vec<&str> = script.says().map(|(_, _, t)| t).collect();
+        assert!(said.iter().any(|t| t.contains("answers Nxc2+: a fork, winning")), "{said:?}");
+    }
+
     /// The blunder 4. Nxe5? from the test above, explained for `student`.
     fn nxe5_said(student: Student) -> Vec<String> {
         let fen = "r1bqkbnr/pppp1ppp/8/4p3/2BnP3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4";
@@ -707,6 +758,7 @@ mod tests {
                 best: None,
                 best_san: None,
                 best_line: vec![],
+                pattern: None,
             })
             .collect();
         let mut errors: Vec<&MoveReview> = moves.iter().filter(|m| m.class.is_error() && m.class != MoveClass::Inaccuracy).collect();
