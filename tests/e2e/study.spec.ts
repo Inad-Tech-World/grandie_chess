@@ -24,8 +24,16 @@ test("an opening course is built, a lesson learned and then tested", async ({ pa
   await dragMove(page, "g8", "f6");
   await expect(page.getByText(/Try again/)).toBeVisible();
   await expect(page.getByLabel("Lesson transcript")).toContainText("Not this one");
-  await dragMove(page, "d7", "d5");
-  await expect(page.getByLabel("Lesson transcript")).toContainText("d5 is today's main move");
+  // The coach shows why on the board first, and a move made meanwhile is
+  // ignored: on a slow machine, play it again until the lesson takes it.
+  const transcript = page.getByLabel("Lesson transcript");
+  await expect(async () => {
+    if (!(await transcript.innerText()).includes("d5 is today's main move")) {
+      await expect(page.locator(".board-box")).not.toHaveAttribute("data-coaching", "true");
+      await dragMove(page, "d7", "d5");
+    }
+    await expect(transcript).toContainText("d5 is today's main move", { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await expect(page.getByText(/^Your move \(Black\)/)).toBeVisible();
   // A hint: first the piece, then the arrow.
   await page.getByRole("button", { name: "Hint" }).click();
