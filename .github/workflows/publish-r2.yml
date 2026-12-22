@@ -1,0 +1,185 @@
+name: Publish to R2
+
+# Puts a built release on https://downloads.ikondesoft.com/grandie-chess/
+# (a Cloudflare R2 bucket), where the website's download buttons and the
+# app's updater find it, then publishes the GitHub release as the record of
+# versions. The Release workflow calls this once both builds are in. Run it by
+# hand with a tag to put an existing release up again.
+#
+# Layout in the bucket (docs/RELEASING.md):
+#   grandie-chess/latest.json                    the updater manifest
+#   grandie-chess/latest/Grandie-Chess.dmg       the website's buttons
+#   grandie-chess/latest/Grandie-Chess-Setup.exe
+#   grandie-chess/v1.2.3/...                     every file of that release
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      release-id:
+        description: The draft's id (drafts can't reliably be found by tag)
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v0.6.0
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # One publish at a time, so two can't race for latest.json.
+    concurrency:
+      group: publish-r2
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag }}
+      RELEASE_ID: ${{ inputs.release-id }}
+      BASE_URL: https://downloads.ikondesoft.com/grandie-chess
+      PREFIX: grandie-chess
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      # Newer AWS CLIs add checksum headers to every request by default,
+      # which R2 doesn't accept on all operations.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - name: Check the inputs and secrets
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' isn't a release tag like v1.2.3"; exit 1
+          fi
+          for name in R2_ACCOUNT_ID R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::An R2 secret is missing ($name). Add R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY under Settings → Secrets and variables → Actions (docs/RELEASING.md)."
+              exit 1
+            fi
+          done
+
+      - name: Download the release
+        run: |
+          id="$RELEASE_ID"
+          if [ -z "$id" ]; then
+            # Every release for this tag, drafts included (GraphQL lists them).
+            ids=$(gh api graphql -F owner="${GITHUB_REPOSITORY%/*}" -F name="${GITHUB_REPOSITORY#*/}" -f query='
+              query($owner: String!, $name: String!) {
+                repository(owner: $owner, name: $name) {
+                  releases(first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
+                    nodes { databaseId tagName }
+                  }
+                }
+              }' --jq "[.data.repository.releases.nodes[] | select(.tagName == \"$TAG\") | .databaseId]")
+            if [ "$(jq length <<<"$ids")" != 1 ]; then
+              echo "::error::expected one release tagged $TAG, found $(jq length <<<"$ids")"; exit 1
+            fi
+            id=$(jq -r '.[0]' <<<"$ids")
+          fi
+          echo "RELEASE_ID=$id" >> "$GITHUB_ENV"
+
+          mkdir -p "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets?per_page=100" \
+            --jq '.[] | [.id, .name, .size] | @tsv' > "$RUNNER_TEMP/assets.tsv"
+          while IFS=$'\t' read -r asset name size; do
+            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$asset" -H "Accept: application/octet-stream" < /dev/null > "$name"
+            got=$(stat -c %s "$name")
+            if [ "$got" != "$size" ]; then echo "::error::$name: $got bytes, expected $size"; exit 1; fi
+            echo "$name ($size bytes)"
+          done < "$RUNNER_TEMP/assets.tsv"
+          for name in latest.json Grandie-Chess.dmg Grandie-Chess-Setup.exe; do
+            [ -f "$name" ] || { echo "::error::the release has no $name"; exit 1; }
+          done
+
+      # tauri-action writes GitHub download links into latest.json; the same
+      # files are served from R2 under the tag's folder.
+      - name: Point latest.json at R2
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          from="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/"
+          jq --arg from "$from" --arg to "$BASE_URL/$TAG/" '
+            .platforms |= map_values(.url |= (
+              if startswith($from) then $to + ltrimstr($from) else error("unexpected URL in latest.json: " + .) end))
+          ' latest.json > "$RUNNER_TEMP/latest.json"
+          jq -e --arg v "${TAG#v}" '.version == $v' "$RUNNER_TEMP/latest.json" > /dev/null \
+            || { echo "::error::latest.json is for version $(jq -r .version "$RUNNER_TEMP/latest.json"), not ${TAG#v}"; exit 1; }
+          # Every file the updater may fetch must be one of this release's files.
+          for url in $(jq -r '.platforms[].url' "$RUNNER_TEMP/latest.json" | sort -u); do
+            [ -f "${url#"$BASE_URL/$TAG/"}" ] || { echo "::error::latest.json points to $url, which isn't in the release"; exit 1; }
+          done
+          jq '.platforms | map_values(.url)' "$RUNNER_TEMP/latest.json"
+
+      - name: Upload to R2
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          s3() { aws s3 "$@" --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" --only-show-errors; }
+          dest="s3://$R2_BUCKET/$PREFIX"
+          mime() { case "$1" in *.json) echo application/json ;; *) echo application/octet-stream ;; esac; }
+
+          # 1. This release's files, in their own folder. The fixed-name copies
+          # only go to latest/. An hour of caching: a rebuilt tag replaces them.
+          for name in *; do
+            case "$name" in latest.json|Grandie-Chess.dmg|Grandie-Chess-Setup.exe) continue ;; esac
+            s3 cp "$name" "$dest/$TAG/$name" --cache-control "public, max-age=3600" --content-type "$(mime "$name")"
+          done
+          s3 cp "$RUNNER_TEMP/latest.json" "$dest/$TAG/latest.json" --cache-control "public, max-age=3600" --content-type application/json
+
+          # Republishing an older tag must not roll "latest" back.
+          current=$(s3 cp "$dest/latest.json" - 2>/dev/null | jq -r '.version // empty' || true)
+          newest=$(printf '%s\n%s\n' "${current:-0.0.0}" "${TAG#v}" | sort -V | tail -1)
+          if [ -n "$current" ] && [ "$newest" != "${TAG#v}" ]; then
+            echo "::warning::R2 already serves $current as the latest version; $TAG was uploaded to its folder only."
+            echo "LATEST=no" >> "$GITHUB_ENV"
+            exit 0
+          fi
+
+          # 2. The website's fixed links, then 3. the updater manifest, last, so
+          # it never points at a file that isn't there yet.
+          for name in Grandie-Chess.dmg Grandie-Chess-Setup.exe; do
+            s3 cp "$name" "$dest/latest/$name" --cache-control "public, max-age=300" --content-type application/octet-stream
+          done
+          s3 cp "$RUNNER_TEMP/latest.json" "$dest/latest.json" --cache-control "public, max-age=300" --content-type application/json
+          echo "LATEST=yes" >> "$GITHUB_ENV"
+
+      - name: Publish the GitHub release
+        run: |
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .draft)
+          if [ "$draft" = true ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false --jq .html_url
+          else
+            echo "Already published"
+          fi
+
+      # Through the public address, as users get it. The query string makes
+      # Cloudflare's cache fetch each file from R2 again.
+      - name: Check the public downloads
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          bust="check=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          size_at() { curl -sSfI "$1?$bust" | tr -d '\r' | awk 'tolower($1) == "content-length:" { print $2 }'; }
+          check() {
+            local got
+            got=$(size_at "$1") || { echo "::error::$1 can't be downloaded"; exit 1; }
+            [ "$got" = "$2" ] || { echo "::error::$1 is $got bytes, expected $2"; exit 1; }
+            echo "ok  $1"
+          }
+          for url in $(jq -r '.platforms[].url' "$RUNNER_TEMP/latest.json" | sort -u); do
+            check "$url" "$(stat -c %s "${url#"$BASE_URL/$TAG/"}")"
+          done
+          if [ "$LATEST" = yes ]; then
+            curl -sSf "$BASE_URL/latest.json?$bust" | jq -e --arg v "${TAG#v}" '.version == $v' > /dev/null \
+              || { echo "::error::$BASE_URL/latest.json doesn't serve ${TAG#v}"; exit 1; }
+            echo "ok  $BASE_URL/latest.json"
+            check "$BASE_URL/latest/Grandie-Chess.dmg" "$(stat -c %s Grandie-Chess.dmg)"
+            check "$BASE_URL/latest/Grandie-Chess-Setup.exe" "$(stat -c %s Grandie-Chess-Setup.exe)"
+            echo "::notice::$TAG is live at $BASE_URL"
+          fi

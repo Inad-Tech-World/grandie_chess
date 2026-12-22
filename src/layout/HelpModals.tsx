@@ -66,8 +66,8 @@ export function HelpModals() {
           <Text size="sm" c="dimmed" ta="center">
             Free software under the GNU General Public License v3.0 or later.
           </Text>
-          <Anchor size="sm" component="button" onClick={() => void openUrl("https://github.com/Inad-Tech-World/grandie_chess")}>
-            Source code on GitHub
+          <Anchor size="sm" component="button" onClick={() => void openUrl("https://grandies.ikondesoft.com")}>
+            grandies.ikondesoft.com
           </Anchor>
         </Stack>
         <Text size="sm" fw={600} mb={4}>

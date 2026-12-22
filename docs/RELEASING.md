@@ -1,11 +1,13 @@
 # Releasing Grandie Chess
 
-Releases are built by GitHub Actions (`.github/workflows/release.yml`) when you push a version tag. Two jobs build in parallel and add their files to the same **draft** GitHub release, which you review and then publish:
+Releases are built by GitHub Actions (`.github/workflows/release.yml`) when you push a version tag. Two jobs build in parallel and add their files to the same **draft** GitHub release:
 
 - `release-macos`: the universal app (Apple Silicon and Intel) and DMG.
 - `release-windows`: the 64-bit Windows installer (NSIS), with the official lc0 `onnx-dml` build fetched by `engine/fetch-lc0-windows.ps1`.
 
-A final `check-release` job fails if the two jobs ended up in different drafts or if `latest.json` is missing either platform.
+A `check-release` job then fails if the two jobs ended up in different drafts or if `latest.json` is missing either platform. Otherwise the `publish` job (`.github/workflows/publish-r2.yml`) puts the release on **https://downloads.ikondesoft.com/grandie-chess/**, a Cloudflare R2 bucket, and publishes the GitHub release. There is no manual step: once the workflow is green, the new version is what the website's buttons download and what installed copies update to.
+
+Downloads and updates come from R2, not from GitHub, so they keep working with the repository private.
 
 ## One-time setup
 
@@ -66,7 +68,7 @@ The opening explorer's Lichess and Masters databases only answer requests with a
 |---|---|
 | `LICHESS_TOKEN` | a Lichess personal API token (`lip_…`, no scopes needed) |
 
-With the GitHub CLI: `gh secret set LICHESS_TOKEN`. The token never goes into the repository: the repository is public, and GitHub's secret scanning reports Lichess tokens it finds. In the app it is stored lightly scrambled, which keeps it out of plain-text scans of the binary but doesn't stop a determined person from extracting it; everyone using the app shares its rate limit. If Lichess ever revokes it, the explorer asks users to add their own token, and a new one only needs the secret updated and a new release. Without the secret (or with one that isn't a `lip_…` token), the `check-version` job stops the release before anything is built.
+With the GitHub CLI: `gh secret set LICHESS_TOKEN`. The token never goes into the repository; GitHub's secret scanning reports Lichess tokens it finds. In the app it is stored lightly scrambled, which keeps it out of plain-text scans of the binary but doesn't stop a determined person from extracting it; everyone using the app shares its rate limit. If Lichess ever revokes it, the explorer asks users to add their own token, and a new one only needs the secret updated and a new release. Without the secret (or with one that isn't a `lip_…` token), the `check-version` job stops the release before anything is built.
 
 ### 5. Built-in OpenRouter key (required)
 
@@ -80,6 +82,34 @@ With the GitHub CLI: `gh secret set OPENROUTER_API_KEY`. For local builds, put t
 
 Like the Lichess token, the key never goes into the repository and is stored lightly scrambled in the app. That doesn't stop a determined person from extracting it, and everything every user does with AI is charged to it, so **give the key a credit limit at openrouter.ai** and use a key that nothing else depends on. If it is ever revoked or runs out, the coach says AI is unavailable and falls back to its built-in explanations; a user's own key (Settings → AI coach → Advanced) always takes precedence. Without the secret (or with one that isn't an `sk-or-…` key), the `check-version` job stops the release before anything is built, so a release never asks users for their own key.
 
+### 6. Cloudflare R2 for downloads and updates (required)
+
+Releases are served from the R2 bucket through `downloads.ikondesoft.com`. In the Cloudflare dashboard (the account that holds the `ikondesoft.com` zone):
+
+1. **R2 → Create bucket**, named for example `grandie-releases`.
+2. In the bucket, **Settings → Custom Domains → Connect domain**: `downloads.ikondesoft.com`. Cloudflare adds the DNS record and certificate. Leave the `r2.dev` public URL off: the custom domain goes through Cloudflare's cache, the `r2.dev` one is rate-limited.
+3. **R2 → Manage API tokens → Create API token** with **Object Read & Write**, limited to that bucket. Note the Access Key ID, the Secret Access Key and the account ID shown with the S3 endpoint (`https://<account id>.r2.cloudflarestorage.com`).
+4. Add these Actions secrets:
+
+| Secret | Value |
+|---|---|
+| `R2_ACCOUNT_ID` | the Cloudflare account ID |
+| `R2_BUCKET` | the bucket's name |
+| `R2_ACCESS_KEY_ID` | the token's Access Key ID |
+| `R2_SECRET_ACCESS_KEY` | the token's Secret Access Key |
+
+Without them, the `check-version` job stops the release before anything is built.
+
+The bucket holds, under `grandie-chess/`:
+
+| Path | What it is | Cached by Cloudflare for |
+|---|---|---|
+| `latest.json` | the update manifest the app reads, pointing into the version's folder | 5 minutes |
+| `latest/Grandie-Chess.dmg`, `latest/Grandie-Chess-Setup.exe` | the website's download buttons | 5 minutes |
+| `v<version>/…` | every file of that release, and its `latest.json` | 1 hour |
+
+Publishing an older tag again uploads its folder only; it never moves `latest` back.
+
 ## Making a release
 
 With everything committed and pushed on `main`, one command does steps 1 and 2:
@@ -88,7 +118,7 @@ With everything committed and pushed on `main`, one command does steps 1 and 2:
 pnpm release 0.4.3
 ```
 
-It sets the version in all three files and `Cargo.lock`, commits "Release 0.4.3", tags `v0.4.3` and pushes. It refuses a version that is already tagged. Then continue with step 3. By hand, the steps are:
+It sets the version in all three files and `Cargo.lock`, commits "Release 0.4.3", tags `v0.4.3` and pushes. It refuses a version that is already tagged. Then step 3 happens on its own. By hand, the steps are:
 
 1. Set the new version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`. All three must match, and the tag must be `v` plus that version. Installed copies compare their own version with `latest.json`, so a release that still carries the old version number is never offered to them. The workflow's `check-version` job stops a mismatched tag before anything is built.
 2. Refresh the lockfile, commit, then tag and push (here for 0.4.0):
@@ -100,7 +130,7 @@ It sets the version in all three files and `Cargo.lock`, commits "Release 0.4.3"
    git push origin main v0.4.0
    ```
 
-   Pushed a tag before bumping the version, or need to rebuild an unpublished release? Move the tag to the right commit. The workflow replaces any draft an earlier run left for that tag, and refuses a tag whose release is already published:
+   Pushed a tag before bumping the version, or need to rebuild a release that failed before it was published? Move the tag to the right commit. The workflow replaces any draft an earlier run left for that tag, and refuses a tag whose release is already published:
 
    ```sh
    git push origin :refs/tags/v0.4.0
@@ -108,27 +138,29 @@ It sets the version in all three files and `Cargo.lock`, commits "Release 0.4.3"
    git push origin main v0.4.0
    ```
 
-3. Wait for the **Release** workflow. It builds universal lc0, the macOS app and the DMG, and the Windows installer, signs the update bundles, and adds them to one draft release (created first, by the `create-release` job) with:
+3. The **Release** workflow builds universal lc0, the macOS app and the DMG, and the Windows installer, signs the update bundles, and adds them to one draft release (created first, by the `create-release` job) with:
    - `Grandie.Chess_<version>_universal.dmg` for new installs on macOS
    - `Grandie-Chess.dmg`, the same DMG under a fixed name for the download link
    - `Grandie.Chess_universal.app.tar.gz` and its `.sig` for the macOS updater
    - `Grandie.Chess_<version>_x64-setup.exe` and its `.sig`, the Windows installer, also used by the Windows updater
    - `Grandie-Chess-Setup.exe`, the same installer under a fixed name for the download link
    - `latest.json`, the update manifest for both platforms
-4. Edit the draft's notes and publish it. Installed copies find the update through
-   `https://github.com/Inad-Tech-World/grandie_chess/releases/latest/download/latest.json`
-   and offer to install it.
+   The `publish` job then uploads them to R2, with `latest.json`'s links rewritten to point there, publishes the GitHub release, and checks every public link. Installed copies find the update through
+   `https://downloads.ikondesoft.com/grandie-chess/latest.json`
+   and offer to install it. Copies older than 0.6.1 still look at GitHub's `releases/latest/download/latest.json`, which works only while the repository is public.
+
+To put an existing release on R2 again (or one that was built before R2), open **Actions → Publish to R2 → Run workflow** and enter its tag.
 
 ## Download links
 
-Share these links; they always serve the newest **published** release (drafts and pre-releases are skipped):
+Share these links; they always serve the newest release:
 
 ```
-https://github.com/Inad-Tech-World/grandie_chess/releases/latest/download/Grandie-Chess.dmg
-https://github.com/Inad-Tech-World/grandie_chess/releases/latest/download/Grandie-Chess-Setup.exe
+https://downloads.ikondesoft.com/grandie-chess/latest/Grandie-Chess.dmg
+https://downloads.ikondesoft.com/grandie-chess/latest/Grandie-Chess-Setup.exe
 ```
 
-They return "Not Found" until the first release with that file is published.
+A specific version is under its own folder, for example `https://downloads.ikondesoft.com/grandie-chess/v0.6.1/Grandie.Chess_0.6.1_universal.dmg`.
 
 ## Building a release locally
 

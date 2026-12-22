@@ -19,7 +19,7 @@ use crate::error::{Error, Result};
 
 pub const BASE_URL: &str = "https://openrouter.ai/api/v1";
 /// Identify the app to OpenRouter (shown on its dashboards and rankings).
-const REFERER: &str = "https://github.com/Inad-Tech-World/grandie_chess";
+const REFERER: &str = "https://grandies.ikondesoft.com";
 const TITLE: &str = "Grandie Chess";
 /// Longest a non-streamed request may take.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);

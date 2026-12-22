@@ -8,7 +8,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::error::{Error, Result};
 
-pub const USER_AGENT: &str = concat!("GrandieChess/", env!("CARGO_PKG_VERSION"), " (+https://github.com/Inad-Tech-World/grandie_chess)");
+pub const USER_AGENT: &str = concat!("GrandieChess/", env!("CARGO_PKG_VERSION"), " (+https://grandies.ikondesoft.com)");
 
 /// Longest silence allowed while reading a response, so a stalled server
 /// fails instead of hanging forever.

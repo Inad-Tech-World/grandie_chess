@@ -1,8 +1,10 @@
 name: Release
 
-# Push a tag like v0.2.0 to build the universal macOS app and the Windows
-# installer, and publish them in one draft GitHub release with the updater
-# manifest (latest.json) covering both platforms.
+# Push a tag like v0.2.0 (`pnpm release 0.2.0`) to build the universal macOS
+# app and the Windows installer. Both builds go into one draft GitHub release
+# with the updater manifest (latest.json) covering both platforms; once it's
+# complete, publish-r2.yml puts it on https://downloads.ikondesoft.com, where
+# the website and the app's updater get it, and publishes the GitHub release.
 on:
   push:
     tags: ["v*"]
@@ -29,6 +31,10 @@ jobs:
         env:
           LICHESS_TOKEN: ${{ secrets.LICHESS_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
           npm_v=$(jq -r .version package.json)
           tauri_v=$(jq -r .version src-tauri/tauri.conf.json)
@@ -51,6 +57,14 @@ jobs:
             "") echo "::error::No OPENROUTER_API_KEY secret. Add it under Settings → Secrets and variables → Actions (docs/RELEASING.md), then run this release again."; exit 1 ;;
             *) echo "::error::The OPENROUTER_API_KEY secret doesn't look like an OpenRouter key (sk-or-…)."; exit 1 ;;
           esac
+          # The builds go live on R2 when they finish: without its secrets the
+          # release would stop at the very end, after the long builds.
+          for name in R2_ACCOUNT_ID R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::No $name secret. Add the four R2 secrets under Settings → Secrets and variables → Actions (docs/RELEASING.md), then run this release again."
+              exit 1
+            fi
+          done
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$npm_v" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match the app version $npm_v. Bump the version (docs/RELEASING.md), commit, and tag v$npm_v."
             exit 1
@@ -182,9 +196,9 @@ jobs:
           prerelease: false
           args: --target universal-apple-darwin
 
-      # The DMG's name includes the version. A copy under a fixed name gives one
-      # download link that always serves the newest published release:
-      # https://github.com/Inad-Tech-World/grandie_chess/releases/latest/download/Grandie-Chess.dmg
+      # The DMG's name includes the version. A copy under a fixed name becomes
+      # the website's download, which always serves the newest release:
+      # https://downloads.ikondesoft.com/grandie-chess/latest/Grandie-Chess.dmg
       - name: Upload the DMG under a fixed name
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -250,9 +264,9 @@ jobs:
           releaseDraft: true
           prerelease: false
 
-      # A copy of the installer under a fixed name for a download link that
-      # always serves the newest published release:
-      # https://github.com/Inad-Tech-World/grandie_chess/releases/latest/download/Grandie-Chess-Setup.exe
+      # A copy of the installer under a fixed name for the website's download,
+      # which always serves the newest release:
+      # https://downloads.ikondesoft.com/grandie-chess/latest/Grandie-Chess-Setup.exe
       - name: Upload the installer under a fixed name
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -297,3 +311,15 @@ jobs:
           jq -e '.platforms | keys | (any(startswith("darwin-")) and any(startswith("windows-x86_64")))' "$RUNNER_TEMP/latest.json" > /dev/null \
             || { echo "::error::latest.json is missing macOS or Windows"; exit 1; }
           echo "::notice::Draft $ID is ready: $(jq -c '.platforms | keys' "$RUNNER_TEMP/latest.json")"
+
+  # Live for downloads and updates: on R2, then the GitHub release is
+  # published. Only for tags: a run started by hand on a branch builds a draft
+  # and stops there.
+  publish:
+    needs: [create-release, check-release]
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/publish-r2.yml
+    with:
+      tag: ${{ github.ref_name }}
+      release-id: ${{ needs.create-release.outputs.id }}
+    secrets: inherit

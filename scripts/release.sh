@@ -1,7 +1,7 @@
 #!/bin/sh
 # Make a release: set the version in package.json, tauri.conf.json and
 # Cargo.toml (and Cargo.lock), commit, tag and push. GitHub Actions then
-# builds the draft release (docs/RELEASING.md).
+# builds the release and puts it on downloads.ikondesoft.com (docs/RELEASING.md).
 #
 #   pnpm release 0.4.3
 set -eu
@@ -44,4 +44,4 @@ grep -q "^version = \"$version\"\$" src-tauri/Cargo.toml || { echo "Cargo.toml w
 git commit --quiet -am "Release $version"
 git tag "$tag"
 git push --quiet origin main "$tag"
-echo "Pushed $tag. When the Release workflow on GitHub has finished, publish the $tag draft under Releases."
+echo "Pushed $tag. When the Release workflow on GitHub has finished, $tag is live for downloads and updates (downloads.ikondesoft.com)."

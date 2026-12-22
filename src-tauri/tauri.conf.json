@@ -60,7 +60,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU1NTg2RDM5MUM2NkU2QkYKUldTLzVtWWNPVzFZVmUwMm9aNlJReG5LdGZUODd5bHMwOStQMy80ZFJIVmV6RFZiRU9lcVBMQ2sK",
       "endpoints": [
-        "https://github.com/Inad-Tech-World/grandie_chess/releases/latest/download/latest.json"
+        "https://downloads.ikondesoft.com/grandie-chess/latest.json"
       ]
     }
   }

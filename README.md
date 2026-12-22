@@ -23,17 +23,17 @@ Built with [Tauri 2](https://tauri.app) (Rust) and React. lc0 runs as a bundled 
 
 ## Install
 
-Older versions are on the [Releases](https://github.com/Inad-Tech-World/grandie_chess/releases) page.
+Downloads are on [grandies.ikondesoft.com](https://grandies.ikondesoft.com). Each version is also kept under its own folder, for example `https://downloads.ikondesoft.com/grandie-chess/v0.6.1/`.
 
 ### macOS
 
-**[Download Grandie Chess for macOS](https://github.com/Inad-Tech-World/grandie_chess/releases/latest/download/Grandie-Chess.dmg)** (universal `.dmg`). Until builds are signed with an Apple Developer ID, macOS asks you to approve the app once: open it, then go to **System Settings → Privacy & Security → Open Anyway**.
+**[Download Grandie Chess for macOS](https://downloads.ikondesoft.com/grandie-chess/latest/Grandie-Chess.dmg)** (universal `.dmg`). Until builds are signed with an Apple Developer ID, macOS asks you to approve the app once: open it, then go to **System Settings → Privacy & Security → Open Anyway**.
 
 Requires macOS 13 or later, on Apple Silicon or Intel.
 
 ### Windows
 
-**[Download Grandie Chess for Windows](https://github.com/Inad-Tech-World/grandie_chess/releases/latest/download/Grandie-Chess-Setup.exe)** (64-bit installer; no administrator rights needed). Until builds are code-signed, Windows SmartScreen may warn about an unknown publisher: choose **More info → Run anyway**.
+**[Download Grandie Chess for Windows](https://downloads.ikondesoft.com/grandie-chess/latest/Grandie-Chess-Setup.exe)** (64-bit installer; no administrator rights needed). Until builds are code-signed, Windows SmartScreen may warn about an unknown publisher: choose **More info → Run anyway**.
 
 Requires Windows 10 (version 1809 or later) or Windows 11, 64-bit. A DirectX 12 graphics card makes full-strength analysis much faster; without one, Leela runs on the processor.
 

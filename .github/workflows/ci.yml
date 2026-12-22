@@ -1,20 +1,92 @@
 name: CI
 
+# Pushes and pull requests are checked on Linux, the cheapest runner: GitHub
+# counts macOS minutes 10x and Windows 2x against a private repository's
+# allowance. The macOS and Windows checks run when started by hand (Actions →
+# CI → Run workflow), and the Release workflow builds both platforms anyway.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 # A newer push to the same branch makes older runs pointless.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # Tauri's Linux libraries, and ALSA for the microphone (cpal).
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libasound2-dev
+
+      # tauri-build wants the bundled lc0 for this platform to exist. Grandie
+      # isn't shipped for Linux, so an empty stand-in is enough for the checks.
+      - name: Stand-in lc0
+        run: |
+          mkdir -p src-tauri/binaries
+          touch src-tauri/binaries/lc0-x86_64-unknown-linux-gnu
+          chmod +x src-tauri/binaries/lc0-x86_64-unknown-linux-gnu
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+
+      - name: Rust formatting
+        working-directory: src-tauri
+        run: cargo fmt --all --check
+      - name: Rust lints
+        working-directory: src-tauri
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test --workspace --locked
+
+      # The Rust tests regenerate the TypeScript bindings; they must already be committed.
+      - name: TypeScript bindings are up to date
+        run: git diff --exit-code src/bindings.ts
+
+      - name: End-to-end tests (UI against the mock backend)
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm e2e
+      - name: Upload Playwright results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-linux
+          path: test-results/
+          retention-days: 7
+
+  # The full macOS (Apple Silicon and Intel) and Windows checks, by hand only.
   build-and-test:
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -106,19 +178,7 @@ jobs:
       - name: TypeScript bindings are up to date
         run: git diff --exit-code src/bindings.ts
 
-      # The UI flows don't depend on the platform; one OS is enough for them.
-      - name: End-to-end tests (UI against the mock backend)
-        if: runner.os == 'macOS'
-        run: |
-          pnpm exec playwright install --with-deps chromium
-          pnpm e2e
-      - name: Upload Playwright results
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-${{ matrix.target }}
-          path: test-results/
-          retention-days: 7
+      # The UI flows don't depend on the platform: the Linux job runs them.
 
       - name: Build app (unbundled)
         run: pnpm tauri build --no-bundle

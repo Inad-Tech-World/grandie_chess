@@ -24,7 +24,7 @@ async function install(update: Update) {
   }
 }
 
-/** Look for a newer release on GitHub; offers to install it. */
+/** Look for a newer release (downloads.ikondesoft.com); offers to install it. */
 export async function checkForUpdates(manual = false) {
   // Asked for from the menu: show that the check is running.
   const checking = manual ? notifications.show({ loading: true, message: "Checking for updates…", autoClose: false }) : null;
