@@ -14,11 +14,11 @@ type Access = PremiumStatus["access"];
 const PLANS: PremiumPlans = {
   productName: "Grandies Chess",
   trialDays: 3,
-  usdUgxRate: "3650.0",
+  usdUgxRate: "4300.0",
   plans: [
-    { code: "monthly", name: "Monthly", description: "Study and Books for a month", interval: "month", priceUsd: "10.0", priceUgx: 36_500, channels: ["mobile_money", "card"] },
-    { code: "yearly", name: "Yearly", description: "Twelve months for the price of ten", interval: "year", priceUsd: "100.0", priceUgx: 365_000, channels: ["mobile_money", "card"] },
-    { code: "lifetime", name: "Ownership", description: "Pay once, keep it for good", interval: "lifetime", priceUsd: "1000.0", priceUgx: 3_650_000, channels: ["mobile_money", "card"] },
+    { code: "monthly", name: "Monthly", description: "Study and Books for a month", interval: "month", priceUsd: "10.0", priceUgx: 43_000, channels: ["mobile_money", "card"] },
+    { code: "yearly", name: "Yearly", description: "Twelve months for the price of ten", interval: "year", priceUsd: "100.0", priceUgx: 430_000, channels: ["mobile_money", "card"] },
+    { code: "lifetime", name: "Ownership", description: "Pay once, keep it for good", interval: "lifetime", priceUsd: "1000.0", priceUgx: 4_300_000, channels: ["mobile_money", "card"] },
   ],
 };
 

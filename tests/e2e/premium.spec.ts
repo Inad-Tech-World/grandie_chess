@@ -21,7 +21,7 @@ test("after the trial, Study shows the plans, and paying unlocks it", async ({ p
 
   await nav(page).getByRole("button", { name: /^Study/ }).click();
   await expect(page.getByRole("heading", { name: "Keep using Study with Premium" })).toBeVisible();
-  await expect(page.getByText("Charged as UGX 36,500")).toBeVisible();
+  await expect(page.getByText("Charged as UGX 43,000")).toBeVisible();
   await expect(page.getByText("Best value")).toBeVisible();
 
   // Choosing a plan asks to sign in first.
