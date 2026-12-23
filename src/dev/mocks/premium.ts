@@ -18,7 +18,7 @@ const PLANS: PremiumPlans = {
   plans: [
     { code: "monthly", name: "Monthly", description: "Study and Books for a month", interval: "month", priceUsd: "10.0", priceUgx: 36_500, channels: ["mobile_money", "card"] },
     { code: "yearly", name: "Yearly", description: "Twelve months for the price of ten", interval: "year", priceUsd: "100.0", priceUgx: 365_000, channels: ["mobile_money", "card"] },
-    { code: "lifetime", name: "Ownership", description: "Pay once, keep it for good", interval: "lifetime", priceUsd: "1400.0", priceUgx: 4_998_000, channels: ["mobile_money", "card"] },
+    { code: "lifetime", name: "Ownership", description: "Pay once, keep it for good", interval: "lifetime", priceUsd: "1000.0", priceUgx: 3_650_000, channels: ["mobile_money", "card"] },
   ],
 };
 
