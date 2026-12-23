@@ -18,6 +18,7 @@ import { useEngines } from "./stores/engines";
 import { useReviews } from "./stores/reviews";
 import { HelpModals, useHelp } from "./layout/HelpModals";
 import { checkForUpdates } from "./lib/updates";
+import { usePremium } from "./premium/store";
 
 function flipActiveBoard() {
   const tab = activeTab();
@@ -85,6 +86,7 @@ function useBackendEvents() {
       // e.g. a default network picked after a download: take it, so the next
       // settings save doesn't overwrite it with a stale copy.
       events.settingsChanged.listen((e) => useSettings.getState().replace(e.payload)),
+      events.premiumChanged.listen((e) => usePremium.getState().set(e.payload)),
     ];
     return () => {
       unlisten.forEach((p) => void p.then((f) => f()));
@@ -108,7 +110,18 @@ export default function App() {
   useEffect(() => {
     void load();
     void useAiKeys.getState().refresh();
+    void usePremium.getState().load();
   }, [load]);
+
+  // Coming back to the app (e.g. after paying in the browser): check the plan.
+  useEffect(() => {
+    const onFocus = () => {
+      const { status } = usePremium.getState();
+      if (status.enabled && status.access !== "lifetime") void usePremium.getState().refresh();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
 
   // Quietly look for updates in release builds (not in dev or browser tests).
   useEffect(() => {

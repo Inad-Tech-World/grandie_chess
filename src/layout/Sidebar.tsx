@@ -1,8 +1,22 @@
 import { Tooltip } from "@mantine/core";
-import { IconBook2, IconBooks, IconChartLine, IconCpu, IconCrown, IconDatabase, IconMicroscope, IconPlayerPlay, IconPuzzle, IconSettings, IconSchool } from "@tabler/icons-react";
+import {
+  IconBook2,
+  IconBooks,
+  IconChartLine,
+  IconCpu,
+  IconCrown,
+  IconDatabase,
+  IconLock,
+  IconMicroscope,
+  IconPlayerPlay,
+  IconPuzzle,
+  IconSettings,
+  IconSchool,
+} from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { openAnalysis, openNewGame } from "../lib/actions";
 import { shortcut } from "../lib/platform";
+import { useFeature } from "../premium/store";
 import { useApp, type Section } from "../stores/app";
 
 interface NavItem {
@@ -11,10 +25,14 @@ interface NavItem {
   active: boolean;
   onClick: () => void;
   hint: string;
+  /** A Premium feature the user doesn't have right now. */
+  locked?: boolean;
 }
 
 export function Sidebar() {
   const { section, tabs, activeTabId, setSection, activate } = useApp();
+  const studyLocked = !useFeature("study");
+  const booksLocked = !useFeature("books");
   const active = tabs.find((t) => t.id === activeTabId);
   const onBoards = section === "boards";
 
@@ -50,8 +68,22 @@ export function Sidebar() {
     { label: "Database", icon: <IconDatabase size={22} stroke={1.7} />, active: section === "database", onClick: screen("database"), hint: "Your games" },
     { label: "Openings", icon: <IconBook2 size={22} stroke={1.7} />, active: section === "openings", onClick: screen("openings"), hint: "Opening explorer and repertoire" },
     { label: "Masters", icon: <IconCrown size={22} stroke={1.7} />, active: section === "masters", onClick: screen("masters"), hint: "Learn from famous players and their games" },
-    { label: "Books", icon: <IconBooks size={22} stroke={1.7} />, active: section === "books", onClick: screen("books"), hint: "Study chess books on the board" },
-    { label: "Study", icon: <IconSchool size={22} stroke={1.7} />, active: section === "study", onClick: screen("study"), hint: "Learn openings, middlegames and endgames with the coach" },
+    {
+      label: "Books",
+      icon: <IconBooks size={22} stroke={1.7} />,
+      active: section === "books",
+      onClick: screen("books"),
+      hint: booksLocked ? "Study chess books on the board (Premium)" : "Study chess books on the board",
+      locked: booksLocked,
+    },
+    {
+      label: "Study",
+      icon: <IconSchool size={22} stroke={1.7} />,
+      active: section === "study",
+      onClick: screen("study"),
+      hint: studyLocked ? "Learn openings, middlegames and endgames with the coach (Premium)" : "Learn openings, middlegames and endgames with the coach",
+      locked: studyLocked,
+    },
     { label: "Puzzles", icon: <IconPuzzle size={22} stroke={1.7} />, active: section === "puzzles", onClick: screen("puzzles"), hint: "Tactics training" },
     { label: "Progress", icon: <IconChartLine size={22} stroke={1.7} />, active: section === "progress", onClick: screen("progress"), hint: "Your improvement over time" },
     { label: "Engines", icon: <IconCpu size={22} stroke={1.7} />, active: section === "engines", onClick: screen("engines"), hint: "Engines and networks" },
@@ -61,7 +93,10 @@ export function Sidebar() {
     <Tooltip key={item.label} label={item.hint} position="right">
       <button className="nav-item" data-active={item.active} onClick={item.onClick} aria-current={item.active ? "page" : undefined}>
         {item.icon}
-        {item.label}
+        <span>
+          {item.label}
+          {item.locked && <IconLock size={10} stroke={2.2} style={{ marginLeft: 2, verticalAlign: "baseline" }} aria-label="Premium" />}
+        </span>
       </button>
     </Tooltip>
   );

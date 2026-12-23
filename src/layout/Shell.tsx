@@ -16,6 +16,7 @@ import { BooksScreen } from "../screens/BooksScreen";
 import { MastersScreen } from "../screens/MastersScreen";
 import { StudyScreen } from "../screens/StudyScreen";
 import { Welcome } from "../home/Welcome";
+import { PremiumGate } from "../premium/PremiumGate";
 
 function Boards() {
   const { tabs, activeTabId } = useApp();
@@ -50,8 +51,16 @@ export function Shell() {
             {section === "database" && <DatabaseScreen />}
             {section === "openings" && <OpeningsScreen />}
             {section === "masters" && <MastersScreen />}
-            {section === "books" && <BooksScreen />}
-            {section === "study" && <StudyScreen />}
+            {section === "books" && (
+              <PremiumGate feature="books">
+                <BooksScreen />
+              </PremiumGate>
+            )}
+            {section === "study" && (
+              <PremiumGate feature="study">
+                <StudyScreen />
+              </PremiumGate>
+            )}
             {section === "puzzles" && <PuzzlesScreen />}
             {section === "progress" && <ProgressScreen />}
           </ErrorBoundary>

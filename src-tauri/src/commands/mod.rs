@@ -17,6 +17,7 @@ pub mod home;
 pub mod masters;
 pub mod patterns;
 pub mod play;
+pub mod premium;
 pub mod review;
 pub mod study;
 pub mod training;

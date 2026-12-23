@@ -8,6 +8,7 @@ import { downloadFraction, useDownloads } from "../stores/downloads";
 import { useAiKeys } from "../stores/aiKeys";
 import { useSettings } from "../stores/settings";
 import { useEngines } from "../stores/engines";
+import { usePremium } from "../premium/store";
 
 /** Networks every new install needs: one full-strength net, the small net for
  *  weak Leela levels, and a spread of Maia levels. */
@@ -23,6 +24,7 @@ export function Onboarding() {
   const [bench, setBench] = useState<BackendResult | null>(null);
   const [name, setName] = useState("");
   const aiIncluded = useAiKeys((k) => k.builtIn);
+  const premiumEnabled = usePremium((p) => p.status.enabled);
   const [lichess, setLichess] = useState("");
   const [chesscom, setChesscom] = useState("");
   const engines = useEngines((s) => s.engines);
@@ -115,6 +117,11 @@ export function Onboarding() {
           <Text c="dimmed" ta="center" maw={440}>
             Play Leela Chess Zero and human-like Maia opponents at your level, review every game, and train your openings and tactics.
           </Text>
+          {premiumEnabled && (
+            <Text size="sm" ta="center" maw={440}>
+              Study and Books are part of Premium, free for your first 3 days.
+            </Text>
+          )}
           <Button mt="md" onClick={() => setStep(1)}>
             Get started
           </Button>

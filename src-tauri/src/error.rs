@@ -32,6 +32,9 @@ pub enum Error {
     /// Any other failure from the AI service.
     #[error("AI error: {0}")]
     Ai(String),
+    /// The feature needs a trial or a paid plan (Grandie Chess Premium).
+    #[error("{0}")]
+    PremiumRequired(String),
     /// The operation was cancelled by the user.
     #[error("cancelled")]
     Cancelled,
@@ -59,6 +62,7 @@ impl Error {
             Error::NoApiKey(_) => ErrorKind::NoApiKey,
             Error::AiQuota(_) => ErrorKind::AiQuota,
             Error::Ai(_) => ErrorKind::Ai,
+            Error::PremiumRequired(_) => ErrorKind::PremiumRequired,
             Error::Cancelled => ErrorKind::Cancelled,
             Error::Other(_) => ErrorKind::Other,
         }
@@ -81,6 +85,7 @@ pub enum ErrorKind {
     NoApiKey,
     AiQuota,
     Ai,
+    PremiumRequired,
     Cancelled,
     Other,
 }

@@ -16,6 +16,8 @@ pub struct AppPaths {
     pub settings_file: PathBuf,
     pub db_file: PathBuf,
     pub puzzles_db_file: PathBuf,
+    /// Premium device and session tokens and the last licence.
+    pub premium_file: PathBuf,
 }
 
 impl AppPaths {
@@ -29,6 +31,7 @@ impl AppPaths {
             settings_file: data_dir.join("settings.json"),
             db_file: data_dir.join("grandie.db"),
             puzzles_db_file: data_dir.join("puzzles.db"),
+            premium_file: data_dir.join("premium.json"),
             data_dir,
         };
         for dir in [&paths.data_dir, &paths.networks_dir, &paths.engines_dir, &paths.pgn_dir, &paths.books_dir] {

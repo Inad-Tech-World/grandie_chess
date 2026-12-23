@@ -12,6 +12,7 @@ import { MiniBoard } from "../books/MiniBoard";
 import { themeLabel, openPuzzles } from "../screens/PuzzlesScreen";
 import { openOpenings } from "../screens/OpeningsScreen";
 import { useStudy, type StudyView } from "../study/store";
+import { PremiumBadge } from "../premium/PremiumBadge";
 
 function openStudy(view: StudyView) {
   useStudy.getState().go(view);
@@ -331,6 +332,7 @@ export function Welcome() {
               Grandie Chess
             </Title>
             <EngineBadge />
+            <PremiumBadge />
           </Group>
           <Text c="dimmed" size="lg" mt={4}>
             Play, review, and train tactical patterns with Leela.

@@ -54,6 +54,8 @@ tauri-plugin-process = "2"
 # AI coach and voice: base64 for audio over JSON, zip for PGN Mentor
 # downloads, cpal + hound to record the microphone as WAV.
 base64 = "0.23"
+# Checks Nekepay licence signatures (Ed25519). Already in the build through rustls.
+ring = "0.17"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # Already in the build through Tauri: reads the pages of EPUB books.
 dom_query = { version = "0.28", default-features = false }

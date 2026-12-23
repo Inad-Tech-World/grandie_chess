@@ -44,6 +44,8 @@ pub struct AppState {
     /// The OpenRouter key in use (the user's own or the built-in one), read
     /// once. `None` until read; `Some(None)` when there is no key at all.
     ai_key: RwLock<Option<Option<(String, TokenSource)>>>,
+    /// Trial and paid access to Study and Books.
+    pub premium: crate::premium::Premium,
 }
 
 /// A running game review: its cancel flag and, once started, its engine (so
@@ -71,7 +73,9 @@ impl AppState {
     pub fn new(data_dir: PathBuf) -> Result<Self> {
         let paths = AppPaths::new(data_dir)?;
         let settings = Settings::load(&paths.settings_file);
+        let premium = crate::premium::Premium::load(paths.premium_file.clone(), crate::premium::config::Config::from_env());
         Ok(AppState {
+            premium,
             db: crate::db::open(&paths.db_file)?,
             puzzles: crate::training::puzzles::open(&paths.puzzles_db_file)?,
             registry: Registry::new(&paths.data_dir),

@@ -1800,6 +1800,7 @@ dependencies = [
  "rand",
  "rayon",
  "reqwest",
+ "ring",
  "rs-fsrs",
  "rusqlite",
  "serde",

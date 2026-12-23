@@ -7,6 +7,7 @@ import { useSettings } from "../stores/settings";
 import { credentialStore } from "../lib/platform";
 import { useDebouncedField } from "../lib/useDebouncedField";
 import { AiCoachSettings } from "../settings/AiCoachSettings";
+import { SubscriptionCard } from "../premium/SubscriptionCard";
 
 const BOARD_THEMES = [
   { id: "brown", label: "Brown", light: "#f0d9b5", dark: "#b58863" },
@@ -71,6 +72,8 @@ export function SettingsScreen() {
             onChange={(e) => setPlayerName(e.currentTarget.value)}
           />
         </Card>
+
+        <SubscriptionCard />
 
         <Card withBorder radius="lg" padding="lg">
           <Text fw={600} mb="sm">

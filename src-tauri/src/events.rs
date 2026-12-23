@@ -125,3 +125,8 @@ impl crate::coach::chat::ChatSink for TauriChatSink {
 /// Microphone input level (0..1) while listening.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct VoiceLevel(pub f64);
+
+/// What the user may use changed (trial started or ended, a plan was paid,
+/// signed in or out).
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct PremiumChanged(pub crate::premium::PremiumStatus);

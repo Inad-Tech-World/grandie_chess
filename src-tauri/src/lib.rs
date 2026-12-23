@@ -11,6 +11,7 @@ pub mod game;
 pub mod masters;
 pub mod net;
 pub mod paths;
+pub mod premium;
 pub mod secrets;
 pub mod settings;
 pub mod study;
@@ -191,6 +192,14 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::training::puzzle_finish,
             commands::training::puzzles_daily,
             commands::home::home_overview,
+            commands::premium::premium_status,
+            commands::premium::premium_refresh,
+            commands::premium::premium_plans,
+            commands::premium::premium_request_code,
+            commands::premium::premium_verify_code,
+            commands::premium::premium_sign_out,
+            commands::premium::premium_start_checkout,
+            commands::premium::premium_checkout_status,
             commands::training::progress_summary,
             commands::training::mistakes_add,
             commands::training::mistakes_due,
@@ -210,6 +219,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             events::CoachEvent,
             events::VoiceLevel,
             events::StudyProgress,
+            events::PremiumChanged,
         ])
 }
 
@@ -224,6 +234,7 @@ pub fn run() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
     let builder = specta_builder();
+    let handler = builder.invoke_handler();
     #[cfg(debug_assertions)]
     export_bindings("../src/bindings.ts");
 
@@ -233,7 +244,19 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .invoke_handler(builder.invoke_handler())
+        .invoke_handler(move |invoke| {
+            // Study and Books need a trial or a paid plan: their commands are
+            // refused here, in one place, when the licence doesn't allow them.
+            if let Some(feature) = premium::feature_for_command(invoke.message.command()) {
+                let allowed = invoke.message.webview_ref().try_state::<state::AppState>().is_none_or(|s| s.premium.allows(feature));
+                if !allowed {
+                    let message = format!("{} is part of Grandie Chess Premium. Start a plan to keep using it.", feature.label());
+                    invoke.resolver.reject(error::Error::PremiumRequired(message));
+                    return true;
+                }
+            }
+            handler(invoke)
+        })
         .setup(move |app| {
             builder.mount_events(app);
             // Debug builds can run on another data folder, e.g. a copy of a
@@ -248,6 +271,7 @@ pub fn run() {
                 log::warn!("could not switch the AI coach on: {e}");
             }
             app.manage(state);
+            tauri::async_runtime::spawn(commands::premium::keep_fresh(app.handle().clone()));
             menu::install(app)?;
             #[cfg(debug_assertions)]
             if let Some(dir) = std::env::var_os("GRANDIE_DEV_DRIVER") {

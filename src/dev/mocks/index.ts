@@ -10,6 +10,7 @@ import { install as installBooks } from "./books";
 import { install as installCoach } from "./coach";
 import { install as installMasters } from "./masters";
 import { install as installPatterns } from "./patterns";
+import { install as installPremium } from "./premium";
 import { install as installStudy } from "./study";
 import { install as installStyle } from "./style";
 
@@ -34,4 +35,5 @@ export function installFeatureMocks(register: Register, helpers: MockHelpers) {
   installStudy(register, helpers);
   installStyle(register, helpers);
   installPatterns(register);
+  installPremium(register, helpers);
 }

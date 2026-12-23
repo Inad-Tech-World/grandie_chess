@@ -475,6 +475,21 @@ export const commands = {
 	solved: string[],
 } | null, ErrorPayload>(__TAURI_INVOKE("puzzles_daily")),
 	homeOverview: () => typedError<HomeOverview, ErrorPayload>(__TAURI_INVOKE("home_overview")),
+	/**  Current access, from the saved licence (no network). */
+	premiumStatus: () => __TAURI_INVOKE<PremiumStatus>("premium_status"),
+	/**
+	 *  Check with Nekepay now (registers this computer and starts its trial on
+	 *  first use).
+	 */
+	premiumRefresh: () => typedError<PremiumStatus, ErrorPayload>(__TAURI_INVOKE("premium_refresh")),
+	premiumPlans: () => typedError<PremiumPlans, ErrorPayload>(__TAURI_INVOKE("premium_plans")),
+	/**  Email a 6-digit sign-in code. */
+	premiumRequestCode: (email: string) => typedError<null, ErrorPayload>(__TAURI_INVOKE("premium_request_code", { email })),
+	premiumVerifyCode: (email: string, code: string) => typedError<PremiumStatus, ErrorPayload>(__TAURI_INVOKE("premium_verify_code", { email, code })),
+	premiumSignOut: () => typedError<PremiumStatus, ErrorPayload>(__TAURI_INVOKE("premium_sign_out")),
+	/**  Open a checkout for a plan; the UI opens its page in the browser. */
+	premiumStartCheckout: (planCode: string) => typedError<CheckoutInfo, ErrorPayload>(__TAURI_INVOKE("premium_start_checkout", { planCode })),
+	premiumCheckoutStatus: (id: string) => typedError<CheckoutState, ErrorPayload>(__TAURI_INVOKE("premium_checkout_status", { id })),
 	progressSummary: () => typedError<ProgressSummary, ErrorPayload>(__TAURI_INVOKE("progress_summary")),
 	/**  Turn the user's mistakes in a reviewed game into practice cards. */
 	mistakesAdd: (gameId: number | null, review: ReviewResult, user: Side) => typedError<number, ErrorPayload>(__TAURI_INVOKE("mistakes_add", { gameId, review, user })),
@@ -493,6 +508,7 @@ export const events = {
 	menuAction: makeEvent<MenuAction>("menu-action"),
 	playClock: makeEvent<PlayClock>("play-clock"),
 	playUpdate: makeEvent<PlayUpdate>("play-update"),
+	premiumChanged: makeEvent<PremiumChanged>("premium-changed"),
 	reviewProgress: makeEvent<ReviewProgress>("review-progress"),
 	settingsChanged: makeEvent<SettingsChanged>("settings-changed"),
 	studyProgress: makeEvent<StudyProgress>("study-progress"),
@@ -500,6 +516,11 @@ export const events = {
 };
 
 /* Types */
+/**  What the user has right now. */
+export type Access = "trial" | "active" | "lifetime" | "expired" | 
+/**  Never reached Nekepay yet, so the trial hasn't started. */
+"unknown";
+
 export type AddedBook = {
 	book: Book,
 	/**  The same file was already in the library; `book` is that one. */
@@ -856,6 +877,19 @@ export type ChatTurn = {
 	text: string,
 };
 
+export type CheckoutInfo = {
+	id: string,
+	/**  The checkout page, to open in the browser. */
+	url: string,
+};
+
+export type CheckoutState = {
+	/**  open, processing, paid, failed or expired. */
+	status: string,
+	/**  The new status once paid. */
+	premium: PremiumStatus | null,
+};
+
 /**  Why the learner's move is the course's. */
 export type Choice = 
 /**  The opening's own plan (system openings). */
@@ -1210,7 +1244,7 @@ export type EngineKind =
  *  What kind of failure a command hit, so the UI can offer the right action
  *  (for example "Open AI settings" for [`ErrorKind::NoApiKey`]).
  */
-export type ErrorKind = "chess" | "engine" | "notFound" | "io" | "network" | "db" | "data" | "app" | "noApiKey" | "aiQuota" | "ai" | "cancelled" | "other";
+export type ErrorKind = "chess" | "engine" | "notFound" | "io" | "network" | "db" | "data" | "app" | "noApiKey" | "aiQuota" | "ai" | "premiumRequired" | "cancelled" | "other";
 
 /**  How an [`Error`] looks in TypeScript. */
 export type ErrorPayload = {
@@ -1279,6 +1313,9 @@ export type FamilyInfo = {
 	title: string,
 	summary: string,
 };
+
+/**  A feature that needs a trial or a paid plan. */
+export type Feature = "study" | "books";
 
 /**  An AI model's reading of a diagram: a draft for the user to check. */
 export type FigureReading = {
@@ -2139,6 +2176,54 @@ export type PracticeStep = {
 	judgedBy: string,
 	/**  The coach's demonstration of a mistake (filled in by the command). */
 	script: CoachScript | null,
+};
+
+/**
+ *  What the user may use changed (trial started or ended, a plan was paid,
+ *  signed in or out).
+ */
+export type PremiumChanged = PremiumStatus;
+
+export type PremiumPlan = {
+	code: string,
+	name: string,
+	description: string | null,
+	/**  month, year or lifetime. */
+	interval: string,
+	/**  e.g. "10.0". */
+	priceUsd: string,
+	priceUgx: number,
+	/**  Payment methods this plan can be paid with: mobile_money, card. */
+	channels: string[],
+};
+
+export type PremiumPlans = {
+	productName: string,
+	trialDays: number,
+	/**  UGX per US dollar used for `price_ugx`. */
+	usdUgxRate: string,
+	plans: PremiumPlan[],
+};
+
+export type PremiumStatus = {
+	/**
+	 *  Premium is switched on in this build. When false everything is free
+	 *  and the app shows nothing about plans.
+	 */
+	enabled: boolean,
+	access: Access,
+	/**  The paid plan's code (monthly, yearly, lifetime). */
+	plan: string | null,
+	/**  Features usable right now. */
+	features: Feature[],
+	/**  When the trial or paid period ends (ISO 8601); none for lifetime. */
+	endsAt: string | null,
+	/**  The signed-in email, if signed in. */
+	email: string | null,
+	/**  The last check with Nekepay failed; this is the saved licence. */
+	offline: boolean,
+	/**  Last successful check with Nekepay (ISO 8601). */
+	checkedAt: string | null,
 };
 
 export type ProgressSummary = {
