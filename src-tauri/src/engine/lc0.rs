@@ -13,6 +13,10 @@ use crate::settings::Settings;
 /// Loading a network onto a slow GPU can take a while the first time.
 pub const READY_TIMEOUT: Duration = Duration::from_secs(180);
 
+/// Maia's opening variety: sample its moves at this temperature, falling to
+/// none over this many moves, so games differ without weakening the rest.
+const OPENING_VARIETY: (f64, u32) = (1.0, 10);
+
 /// Options sent to lc0 before a game or analysis.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Lc0Config {
@@ -43,17 +47,30 @@ impl Lc0Config {
     /// Settings for a training opponent.
     pub fn for_level(level: &OpponentLevel, weights: PathBuf, settings: &Settings) -> Self {
         match level.kind {
-            OpponentKind::Maia => Lc0Config {
-                weights,
-                // One node per move: the CPU is instant and avoids GPU start-up cost.
-                backend: Some(CPU_BACKEND.into()),
-                threads: Some(1),
-                minibatch_size: Some(1),
-                max_prefetch: Some(0),
-                temperature: settings.opponent_variety.then_some(level.temperature),
-                temp_decay_moves: settings.opponent_variety.then_some(level.temp_decay_moves),
-                ..Default::default()
-            },
+            OpponentKind::Maia => {
+                // A temperature of the level's own is part of its strength;
+                // otherwise "variety" samples Maia's moves in the opening only.
+                let (temperature, temp_decay_moves) = if level.temperature > 0.0 {
+                    (Some(level.temperature), Some(level.temp_decay_moves))
+                } else if settings.opponent_variety {
+                    (Some(OPENING_VARIETY.0), Some(OPENING_VARIETY.1))
+                } else {
+                    (None, None)
+                };
+                Lc0Config {
+                    weights,
+                    // A few nodes per move: the CPU is instant and avoids GPU start-up cost.
+                    backend: Some(CPU_BACKEND.into()),
+                    threads: Some(1),
+                    minibatch_size: Some(1),
+                    max_prefetch: Some(0),
+                    // Exact node counts, as for Leela, when a level searches.
+                    smart_pruning_factor: (level.nodes.unwrap_or(1) > 1).then_some(0.0),
+                    temperature,
+                    temp_decay_moves,
+                    ..Default::default()
+                }
+            }
             OpponentKind::Leela => {
                 // Up to 16 nodes the CPU answers instantly; GPU start-up would only add delay.
                 let small = level.nodes.unwrap_or(1) <= 16;
@@ -141,20 +158,49 @@ mod tests {
     use crate::engine::catalog::{Catalog, OpponentLevel};
     use crate::engine::platform::GPU_BACKEND;
 
-    #[test]
-    fn maia_runs_one_node_on_the_cpu() {
-        let c = Catalog::load();
-        let level = c.level("maia-1500").unwrap();
-        let cfg = Lc0Config::for_level(level, "/n/maia-1500.pb.gz".into(), &Settings::default());
-        let cmds = cfg.commands();
-        assert!(cmds.contains(&("Backend".into(), CPU_BACKEND.into())));
-        assert!(cmds.contains(&("MinibatchSize".into(), "1".into())));
-        assert!(cmds.contains(&("UCI_ShowWDL".into(), "true".into())));
-        assert!(cmds.iter().any(|(n, _)| n == "Temperature"));
+    fn option(cfg: &Lc0Config, name: &str) -> Option<String> {
+        cfg.commands().into_iter().find(|(n, _)| n == name).map(|(_, v)| v)
+    }
 
+    #[test]
+    fn maia_runs_on_the_cpu() {
+        let c = Catalog::load();
+        for id in ["maia-1100", "maia-1700", "maia-2200"] {
+            let cfg = Lc0Config::for_level(c.level(id).unwrap(), "/n/m.pb.gz".into(), &Settings::default());
+            assert_eq!(option(&cfg, "Backend").as_deref(), Some(CPU_BACKEND), "{id}");
+            assert_eq!(option(&cfg, "MinibatchSize").as_deref(), Some("1"), "{id}");
+            assert_eq!(option(&cfg, "UCI_ShowWDL").as_deref(), Some("true"), "{id}");
+        }
+    }
+
+    #[test]
+    fn maia_variety_only_touches_levels_without_their_own_temperature() {
+        let c = Catalog::load();
         let no_variety = Settings { opponent_variety: false, ..Settings::default() };
-        let cfg = Lc0Config::for_level(level, "/n/m.pb.gz".into(), &no_variety);
-        assert!(!cfg.commands().iter().any(|(n, _)| n == "Temperature"));
+        // Maia's own strength: varied openings, or none at all.
+        let own = c.level("maia-1700").unwrap();
+        let cfg = Lc0Config::for_level(own, "/n/m.pb.gz".into(), &Settings::default());
+        assert_eq!((option(&cfg, "Temperature").as_deref(), option(&cfg, "TempDecayMoves").as_deref()), (Some("1"), Some("10")));
+        assert_eq!(option(&Lc0Config::for_level(own, "/n/m.pb.gz".into(), &no_variety), "Temperature"), None);
+        // A weakened level keeps its constant temperature either way.
+        let weak = c.level("maia-1100").unwrap();
+        for settings in [Settings::default(), no_variety] {
+            let cfg = Lc0Config::for_level(weak, "/n/m.pb.gz".into(), &settings);
+            assert_eq!(option(&cfg, "Temperature").as_deref(), Some(weak.temperature.to_string().as_str()));
+            assert_eq!(option(&cfg, "TempDecayMoves").as_deref(), Some("0"));
+        }
+    }
+
+    #[test]
+    fn strong_maia_levels_search_exactly() {
+        let c = Catalog::load();
+        let strong = c.level("maia-2200").unwrap();
+        assert!(strong.nodes.unwrap() > 1);
+        let cfg = Lc0Config::for_level(strong, "/n/m.pb.gz".into(), &Settings::default());
+        assert_eq!(cfg.smart_pruning_factor, Some(0.0));
+        // One-node levels don't need it.
+        let cfg = Lc0Config::for_level(c.level("maia-1700").unwrap(), "/n/m.pb.gz".into(), &Settings::default());
+        assert_eq!(cfg.smart_pruning_factor, None);
     }
 
     #[test]

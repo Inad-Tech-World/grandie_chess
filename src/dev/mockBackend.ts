@@ -115,7 +115,17 @@ function firstMove(fen: string): string {
 // ---- static data ----
 
 const levels: OpponentLevel[] = [
-  ...levelsJson.maia.map((l) => ({ id: l.id, name: l.name, kind: "maia" as const, network: l.network, nodes: 1, temperature: 1, tempDecayMoves: 10, elo: l.elo })),
+  // Like the catalog: one node and no temperature of their own unless set.
+  ...levelsJson.maia.map((l: { id: string; name: string; network: string; nodes?: number; temperature?: number; tempDecayMoves?: number; elo: number }) => ({
+    id: l.id,
+    name: l.name,
+    kind: "maia" as const,
+    network: l.network,
+    nodes: l.nodes ?? 1,
+    temperature: l.temperature ?? 0,
+    tempDecayMoves: l.tempDecayMoves ?? 0,
+    elo: l.elo,
+  })),
   ...levelsJson.leela.map((l) => ({
     id: l.id,
     name: l.name,

@@ -9,7 +9,7 @@ pub const PRODUCT: &str = "grandies-chess";
 /// Nekepay's address. Builds can point elsewhere with GRANDIE_NEKEPAY_URL.
 const BASE_URL: &str = match option_env!("GRANDIE_NEKEPAY_URL") {
     Some(url) => url,
-    None => "https://pay.ikondesoft.com",
+    None => "https://nekepay.ikondesoft.com",
 };
 
 /// Nekepay's licence-signing public key (base64url, 32 bytes): what

@@ -389,6 +389,7 @@ impl PlaySession {
         }
         tree.set_header("StartTime", self.started_at.format("%H:%M:%S").to_string());
         tree.set_header("GrandieOpponent", &self.level.id);
+        tree.set_header("GrandieLadder", crate::engine::catalog::LADDER.to_string());
         tree.set_header("GrandieNetwork", &self.network);
         tree.set_header(
             "GrandieUserSide",

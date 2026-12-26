@@ -1,4 +1,4 @@
-// "Free trial · 2 days left", "Premium" and so on, for the Welcome header.
+// "Free trial · 2 days left", "Premium · Monthly" and so on, for the Welcome header.
 // Opens Settings, where the plan is managed.
 
 import { Badge } from "@mantine/core";

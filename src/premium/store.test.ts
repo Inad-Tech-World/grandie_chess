@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PremiumStatus } from "../bindings";
 import { formatUgx, formatUsd, periodLabel } from "./PlanPicker";
-import { accessLabel, daysLeft, hasFeature } from "./store";
+import { accessLabel, daysLeft, hasFeature, planLabel } from "./store";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
 
@@ -27,7 +27,9 @@ describe("premium helpers", () => {
     expect(accessLabel(status({ endsAt: "2026-12-24T18:00:00Z" }), NOW)).toBe("Free trial · 3 days left");
     expect(accessLabel(status({ endsAt: "2026-12-22T20:00:00Z" }), NOW)).toBe("Free trial · last day");
     expect(accessLabel(status({ access: "active" }), NOW)).toBe("Premium");
-    expect(accessLabel(status({ access: "lifetime" }), NOW)).toBe("Premium · yours for good");
+    expect(accessLabel(status({ access: "active", plan: "monthly" }), NOW)).toBe("Premium · Monthly");
+    expect(accessLabel(status({ access: "active", plan: "yearly" }), NOW)).toBe("Premium · Yearly");
+    expect(accessLabel(status({ access: "lifetime", plan: "lifetime" }), NOW)).toBe("Premium · Ownership");
     expect(accessLabel(status({ access: "expired" }), NOW)).toBe("Premium ended");
   });
 
@@ -38,5 +40,13 @@ describe("premium helpers", () => {
     expect(formatUgx(36500)).toBe("UGX 36,500");
     expect(periodLabel("month")).toBe("per month");
     expect(periodLabel("lifetime")).toBe("once");
+  });
+});
+
+describe("planLabel", () => {
+  it("names known plans and tidies other codes", () => {
+    expect(planLabel("monthly")).toBe("Monthly");
+    expect(planLabel("lifetime")).toBe("Ownership");
+    expect(planLabel("school_term")).toBe("School term");
   });
 });

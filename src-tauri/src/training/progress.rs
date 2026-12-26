@@ -139,7 +139,12 @@ pub fn summary(conn: &Connection, catalog: &Catalog, now: i64) -> Result<Progres
         "SELECT g.id, g.user_color, g.result, g.played_at, g.opponent_level, g.opening, g.eco,
                 CASE WHEN g.user_color = 'white' THEN g.black_elo ELSE g.white_elo END,
                 CASE WHEN g.user_color = 'white' THEN g.black ELSE g.white END,
-                r.user_accuracy, r.user_inaccuracies, r.user_mistakes, r.user_blunders, r.game_id IS NOT NULL
+                r.user_accuracy, r.user_inaccuracies, r.user_mistakes, r.user_blunders, r.game_id IS NOT NULL,
+                -- The opponent ladder the game was played on: 1 before games recorded it.
+                CASE WHEN g.opponent_level IS NULL THEN 0
+                     WHEN instr(g.pgn, '[GrandieLadder \"') > 0
+                     THEN CAST(substr(g.pgn, instr(g.pgn, '[GrandieLadder \"') + 16, 4) AS INTEGER)
+                     ELSE 1 END
          FROM games g LEFT JOIN reviews r ON r.game_id = g.id
          WHERE g.user_color IS NOT NULL AND g.result != '*'
          ORDER BY COALESCE(g.played_at, g.imported_at), g.id",
@@ -160,6 +165,7 @@ pub fn summary(conn: &Connection, catalog: &Catalog, now: i64) -> Result<Progres
         Option<i64>,
         Option<i64>,
         bool,
+        i64,
     )> = stmt
         .query_map([], |r| {
             Ok((
@@ -177,19 +183,21 @@ pub fn summary(conn: &Connection, catalog: &Catalog, now: i64) -> Result<Progres
                 r.get(11)?,
                 r.get(12)?,
                 r.get(13)?,
+                r.get(14)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let mut totals = Totals::default();
-    let mut by_level: HashMap<String, Vec<f64>> = HashMap::new();
+    // Per level: (the opponent's rating in that game if known, the user's score).
+    let mut by_level: HashMap<String, Vec<(Option<f64>, f64)>> = HashMap::new();
     let mut level_points: HashMap<String, Vec<RatingPoint>> = HashMap::new();
     let mut rolling: Vec<(f64, f64)> = Vec::new();
     let mut strength = Vec::new();
     let mut quality = Vec::new();
     let mut openings: HashMap<String, OpeningSamples> = HashMap::new();
 
-    for (id, color, result, played_at, level, opening, eco, opp_elo, opponent, acc, inacc, mist, blund, reviewed) in &rows {
+    for (id, color, result, played_at, level, opening, eco, opp_elo, opponent, acc, inacc, mist, blund, reviewed, ladder) in &rows {
         let Some(score) = user_score(color, result) else { continue };
         totals.games += 1;
         if score == 1.0 {
@@ -202,13 +210,14 @@ pub fn summary(conn: &Connection, catalog: &Catalog, now: i64) -> Result<Progres
         if played_at.is_some_and(|t| t >= now - 30 * 86_400) {
             totals.games_last_30_days += 1;
         }
-        // Against Grandie opponents the level's rating is the opponent's rating.
-        let level_elo = level.as_deref().and_then(|l| catalog.level(l).ok()).and_then(|l| l.elo).map(|e| e as f64);
+        // Against Grandie opponents the level's rating is the opponent's
+        // rating: the one it had on the ladder the game was played on.
+        let level_elo = level.as_deref().and_then(|l| catalog.rating(l, *ladder as u32)).map(|e| e as f64);
         if let Some(l) = level {
             let scores = by_level.entry(l.clone()).or_default();
-            scores.push(score);
-            if let (Some(elo), Some(t)) = (level_elo, *played_at) {
-                let recent: Vec<(f64, f64)> = scores.iter().rev().take(LEVEL_ROLLING).map(|s| (elo, *s)).collect();
+            scores.push((level_elo, score));
+            if let (Some(_), Some(t)) = (level_elo, *played_at) {
+                let recent: Vec<(f64, f64)> = scores.iter().rev().take(LEVEL_ROLLING).filter_map(|(elo, s)| Some(((*elo)?, *s))).collect();
                 if let Some(p) = performance(&recent) {
                     level_points.entry(l.clone()).or_default().push(RatingPoint { at: t as f64, rating: p });
                 }
@@ -251,11 +260,11 @@ pub fn summary(conn: &Connection, catalog: &Catalog, now: i64) -> Result<Progres
             let elo = level.and_then(|l| l.elo).map(|e| e as i32);
             LevelResult {
                 name: level.map(|l| l.name.clone()).unwrap_or_else(|| id.clone()),
-                performance: elo.and_then(|e| performance(&scores.iter().map(|s| (e as f64, *s)).collect::<Vec<_>>())),
+                performance: performance(&scores.iter().filter_map(|(elo, s)| Some(((*elo)?, *s))).collect::<Vec<_>>()),
                 games: scores.len() as u32,
-                wins: scores.iter().filter(|s| **s == 1.0).count() as u32,
-                draws: scores.iter().filter(|s| **s == 0.5).count() as u32,
-                losses: scores.iter().filter(|s| **s == 0.0).count() as u32,
+                wins: scores.iter().filter(|(_, s)| *s == 1.0).count() as u32,
+                draws: scores.iter().filter(|(_, s)| *s == 0.5).count() as u32,
+                losses: scores.iter().filter(|(_, s)| *s == 0.0).count() as u32,
                 elo,
                 level: id,
             }
@@ -328,6 +337,24 @@ mod tests {
             params![id, color, result, level, opening, at],
         )
         .unwrap();
+    }
+
+    #[test]
+    fn rates_each_game_at_the_ladder_it_was_played_on() {
+        let pool = open_memory().unwrap();
+        let conn = pool.get().unwrap();
+        let now = 1_800_000_000;
+        let c = Catalog::load();
+        // A draw with Maia 2200 recorded before games kept their ladder: it
+        // counts at the strength Maia 2200 had then.
+        insert_game(&conn, 1, "black", "1/2-1/2", Some("maia-2200"), "Grünfeld Defense", now - 10);
+        let s = summary(&conn, &c, now).unwrap();
+        assert_eq!(s.strength[0].rating, c.rating("maia-2200", 1).unwrap() as f64);
+        // The same draw on the current ladder counts at 2200.
+        conn.execute("UPDATE games SET pgn = '[GrandieLadder \"2\"]' WHERE id = 1", []).unwrap();
+        let s = summary(&conn, &c, now).unwrap();
+        assert_eq!(s.strength[0].rating, 2200.0);
+        assert_eq!(s.levels[0].performance, Some(2200.0));
     }
 
     #[test]

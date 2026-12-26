@@ -1,65 +1,90 @@
 {
-  "note": "Elo values are approximate (Lichess-like scale), measured with 16-game engine matches against Maia levels and Stockfish UCI_Elo (2026-10-10, see engine/BENCHMARKS.md). Weak levels keep a constant temperature (TempDecayMoves 0) so they stay error-prone all game. Re-estimate with `cargo run --profile perf --bin calibrate`.",
+  "note": "Ratings are on the Lichess rapid scale, anchored on Lichess's Maia bots (maia1 1540, maia5 1612, maia9 1733 in December 2026) and measured with 100–200-game engine matches (2026-12-24, see engine/BENCHMARKS.md); about ±60 up to 2200, rougher above. Maia levels below 1700 play at a constant temperature (Maia sampling its own human-like moves), 1800 and up search a few nodes. legacyElo is what a level played like before this calibration, for games recorded then (catalog::LADDER). Re-estimate with `cargo run --profile perf -p grandie-dev-tools --bin calibrate`.",
   "maia": [
     {
       "id": "maia-1100",
       "name": "Maia 1100",
       "network": "maia-1100",
-      "elo": 1100
+      "temperature": 0.98,
+      "tempDecayMoves": 0,
+      "elo": 1100,
+      "legacyElo": 1510
     },
     {
       "id": "maia-1200",
       "name": "Maia 1200",
       "network": "maia-1200",
-      "elo": 1200
+      "temperature": 0.85,
+      "tempDecayMoves": 0,
+      "elo": 1200,
+      "legacyElo": 1520
     },
     {
       "id": "maia-1300",
       "name": "Maia 1300",
       "network": "maia-1300",
-      "elo": 1300
+      "temperature": 0.8,
+      "tempDecayMoves": 0,
+      "elo": 1300,
+      "legacyElo": 1550
     },
     {
       "id": "maia-1400",
       "name": "Maia 1400",
       "network": "maia-1400",
-      "elo": 1400
+      "temperature": 0.68,
+      "tempDecayMoves": 0,
+      "elo": 1400,
+      "legacyElo": 1575
     },
     {
       "id": "maia-1500",
       "name": "Maia 1500",
       "network": "maia-1500",
-      "elo": 1500
+      "temperature": 0.57,
+      "tempDecayMoves": 0,
+      "elo": 1500,
+      "legacyElo": 1610
     },
     {
       "id": "maia-1600",
       "name": "Maia 1600",
       "network": "maia-1600",
-      "elo": 1600
+      "temperature": 0.45,
+      "tempDecayMoves": 0,
+      "elo": 1600,
+      "legacyElo": 1640
     },
     {
       "id": "maia-1700",
       "name": "Maia 1700",
       "network": "maia-1700",
-      "elo": 1700
+      "elo": 1700,
+      "legacyElo": 1670
     },
     {
       "id": "maia-1800",
       "name": "Maia 1800",
       "network": "maia-1800",
-      "elo": 1800
+      "nodes": 4,
+      "elo": 1800,
+      "legacyElo": 1680
     },
     {
       "id": "maia-1900",
       "name": "Maia 1900",
       "network": "maia-1900",
-      "elo": 1900
+      "nodes": 6,
+      "elo": 1900,
+      "legacyElo": 1715
     },
     {
       "id": "maia-2200",
       "name": "Maia 2200",
       "network": "maia-2200",
-      "elo": 2200
+      "nodes": 24,
+      "elo": 2200,
+      "legacyElo": 1750
     }
   ],
   "leela": [
@@ -68,36 +93,40 @@
       "name": "Leela 1",
       "network": "703810",
       "nodes": 1,
-      "temperature": 1.0,
+      "temperature": 1.5,
       "tempDecayMoves": 0,
-      "elo": 750
+      "elo": 750,
+      "legacyElo": 1065
     },
     {
       "id": "leela-2",
       "name": "Leela 2",
       "network": "703810",
       "nodes": 1,
-      "temperature": 0.85,
+      "temperature": 1.2,
       "tempDecayMoves": 0,
-      "elo": 900
+      "elo": 900,
+      "legacyElo": 1215
     },
     {
       "id": "leela-3",
       "name": "Leela 3",
       "network": "703810",
       "nodes": 1,
-      "temperature": 0.7,
+      "temperature": 0.97,
       "tempDecayMoves": 0,
-      "elo": 1100
+      "elo": 1100,
+      "legacyElo": 1580
     },
     {
       "id": "leela-4",
       "name": "Leela 4",
       "network": "703810",
       "nodes": 1,
-      "temperature": 0.65,
+      "temperature": 0.75,
       "tempDecayMoves": 0,
-      "elo": 1450
+      "elo": 1450,
+      "legacyElo": 1620
     },
     {
       "id": "leela-5",

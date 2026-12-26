@@ -28,7 +28,7 @@ Study and Books need a free trial or a paid plan. Everything else stays free. Pl
 Premium is **off** until a build has Nekepay's public key: every feature is free, as before. To switch it on:
 
 1. Deploy Nekepay (its `docs/deploy-contabo.md`) and run `bin/rails nekepay:keys:public` on it.
-2. In `src-tauri/src/premium/config.rs`, set `PUBLIC_KEY` to that key, and check `BASE_URL` (now `https://pay.ikondesoft.com`). Or build with the environment variables `GRANDIE_NEKEPAY_PUBKEY` and `GRANDIE_NEKEPAY_URL`.
+2. In `src-tauri/src/premium/config.rs`, set `PUBLIC_KEY` to that key, and check `BASE_URL` (`https://nekepay.ikondesoft.com`). Or build with the environment variables `GRANDIE_NEKEPAY_PUBKEY` and `GRANDIE_NEKEPAY_URL`.
 3. Build and release as usual.
 
 Grandie Chess is GPL-3.0, and every release ships its source. Anyone can rebuild it without the check, so Premium stops casual use, not a determined person.

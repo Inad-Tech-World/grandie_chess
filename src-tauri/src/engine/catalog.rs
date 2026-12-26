@@ -1,5 +1,6 @@
 //! Known networks and opponent levels, loaded from the bundled JSON files.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -9,6 +10,12 @@ use crate::error::{Error, Result};
 
 const NETWORKS_JSON: &str = include_str!("../../resources/networks.json");
 const LEVELS_JSON: &str = include_str!("../../resources/levels.json");
+
+/// The opponent ladder's calibration. Games record it (the `GrandieLadder`
+/// PGN header) so results keep the rating their opponent really had: before
+/// ladder 2 (2026-12) the Maia levels played at about 1500–1750 whatever
+/// their name, and the weak Leela levels well above theirs.
+pub const LADDER: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -81,6 +88,9 @@ struct LevelDef {
     #[serde(default)]
     temp_decay_moves: u32,
     elo: u32,
+    /// What the level played like before the current ladder, if different.
+    #[serde(default)]
+    legacy_elo: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -93,6 +103,8 @@ struct LevelsFile {
 pub struct Catalog {
     pub networks: Vec<NetworkDef>,
     pub levels: Vec<OpponentLevel>,
+    /// Ratings of levels that played differently on earlier ladders.
+    legacy_elo: HashMap<String, u32>,
 }
 
 impl Catalog {
@@ -100,15 +112,21 @@ impl Catalog {
         let networks: NetworksFile = serde_json::from_str(NETWORKS_JSON).expect("bundled networks.json is valid");
         let levels: LevelsFile = serde_json::from_str(LEVELS_JSON).expect("bundled levels.json is valid");
         let mut out = Vec::new();
+        let legacy_elo = levels.maia.iter().chain(&levels.leela).filter_map(|l| Some((l.id.clone(), l.legacy_elo?))).collect();
         for l in levels.maia {
             out.push(OpponentLevel {
                 id: l.id,
                 name: l.name,
                 kind: OpponentKind::Maia,
                 network: Some(l.network),
-                nodes: Some(1),
-                temperature: 1.0,
-                temp_decay_moves: 10,
+                // One node is Maia's own move; a few more add a little
+                // calculation for the levels it can't reach on its own.
+                nodes: Some(l.nodes.unwrap_or(1)),
+                // Zero: no temperature of the level's own, only the opening
+                // variety (Lc0Config::for_level). Above zero: part of the
+                // level's strength, always applied.
+                temperature: l.temperature,
+                temp_decay_moves: l.temp_decay_moves,
                 elo: Some(l.elo),
             });
         }
@@ -134,7 +152,17 @@ impl Catalog {
             temp_decay_moves: 0,
             elo: None,
         });
-        Catalog { networks: networks.networks, levels: out }
+        Catalog { networks: networks.networks, levels: out, legacy_elo }
+    }
+
+    /// A level's rating in a game played on `ladder` (see [`LADDER`]).
+    pub fn rating(&self, id: &str, ladder: u32) -> Option<u32> {
+        let elo = self.level(id).ok()?.elo;
+        if ladder < LADDER {
+            self.legacy_elo.get(id).copied().or(elo)
+        } else {
+            elo
+        }
     }
 
     pub fn network(&self, id: &str) -> Result<&NetworkDef> {
@@ -201,9 +229,29 @@ mod tests {
         }
         assert!(c.level("maia-1500").is_ok());
         assert_eq!(c.level("full").unwrap().kind, OpponentKind::Full);
+        // Each ladder is listed from weakest to strongest.
+        for kind in [OpponentKind::Maia, OpponentKind::Leela] {
+            let elos: Vec<u32> = c.levels.iter().filter(|l| l.kind == kind).filter_map(|l| l.elo).collect();
+            assert!(elos.windows(2).all(|w| w[0] < w[1]), "{kind:?} ratings out of order: {elos:?}");
+        }
+        // A Maia level is weakened (a temperature) or strengthened (search), never both.
+        for l in c.levels.iter().filter(|l| l.kind == OpponentKind::Maia) {
+            assert!(l.temperature == 0.0 || l.nodes == Some(1), "{} both samples and searches", l.id);
+        }
         for n in &c.networks {
             assert!(n.url.starts_with("https://"), "{} must download over HTTPS", n.id);
         }
+    }
+
+    #[test]
+    fn older_games_keep_the_rating_their_level_had() {
+        let c = Catalog::load();
+        // Maia 2200 searches now; before, it played Maia's one-node moves.
+        assert_eq!(c.rating("maia-2200", LADDER), Some(2200));
+        assert!(c.rating("maia-2200", 1).unwrap() < 1800);
+        // Unchanged levels rate the same on every ladder.
+        assert_eq!(c.rating("leela-8", 1), c.rating("leela-8", LADDER));
+        assert_eq!(c.rating("no-such-level", 1), None);
     }
 
     #[test]

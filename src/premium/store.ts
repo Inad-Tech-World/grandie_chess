@@ -73,6 +73,12 @@ export function formatDate(iso: string | null): string {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 }
 
+/** The plan a licence was issued for, by its Nekepay code: "monthly" → "Monthly". */
+export function planLabel(code: string): string {
+  const known: Record<string, string> = { monthly: "Monthly", yearly: "Yearly", lifetime: "Ownership" };
+  return known[code] ?? code.replace(/[-_]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}
+
 /** A short label for the user's access, e.g. "Free trial · 2 days left". */
 export function accessLabel(status: PremiumStatus, now = Date.now()): string {
   switch (status.access) {
@@ -81,9 +87,9 @@ export function accessLabel(status: PremiumStatus, now = Date.now()): string {
       return days === null ? "Free trial" : days <= 1 ? "Free trial · last day" : `Free trial · ${days} days left`;
     }
     case "active":
-      return "Premium";
+      return status.plan ? `Premium · ${planLabel(status.plan)}` : "Premium";
     case "lifetime":
-      return "Premium · yours for good";
+      return "Premium · Ownership";
     case "expired":
       return "Premium ended";
     case "unknown":

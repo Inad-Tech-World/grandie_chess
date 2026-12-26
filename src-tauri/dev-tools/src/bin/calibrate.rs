@@ -8,6 +8,8 @@
 //! cargo run --profile perf -p grandie-dev-tools --bin calibrate -- --a leela-7 --b stockfish:2000
 //!
 //! `stockfish:<elo>` uses Stockfish with UCI_LimitStrength as the anchor.
+//! To try settings, `<level>@<nodes>` changes a level's node count and
+//! `<level>~<temperature>` gives it a constant temperature (`maia-1300@4~0.5`).
 //! Options: --lc0 <path> (default: the development lc0, see `paths::dev_lc0`),
 //! --networks <dir> (default: the app's networks folder), --max-plies <n>,
 //! --stockfish <path> (default: the copy installed by the app).
@@ -81,7 +83,25 @@ async fn player(spec: &str, catalog: &Catalog, args: &Args, settings: &Settings)
         engine.ready(std::time::Duration::from_secs(10)).await.unwrap();
         return Player { id: spec.to_string(), elo: Some(elo), go: "go movetime 150".into(), engine };
     }
-    let level = catalog.level(spec).unwrap_or_else(|e| panic!("{e}")).clone();
+    // Trying settings: `maia-1900@16` searches 16 nodes, `maia-1100~0.8`
+    // plays at a constant temperature of 0.8, `maia-1300@4~0.5` both.
+    let (rest, temperature) = match spec.split_once('~') {
+        Some((rest, t)) => (rest, Some(t.parse::<f64>().expect("<level>~<temperature>"))),
+        None => (spec, None),
+    };
+    let (id, nodes) = match rest.split_once('@') {
+        Some((id, n)) => (id, Some(n.parse::<u32>().expect("<level>@<nodes>"))),
+        None => (rest, None),
+    };
+    let mut level = catalog.level(id).unwrap_or_else(|e| panic!("{e}")).clone();
+    if let Some(n) = nodes {
+        level.nodes = Some(n);
+    }
+    if let Some(t) = temperature {
+        level.temperature = t;
+        level.temp_decay_moves = 0;
+    }
+    level.id = spec.to_string();
     let network = level.network.clone().unwrap_or_else(|| settings.default_network.clone().unwrap_or("791556".into()));
     let config = Lc0Config::for_level(&level, network_path(&args.networks, &network), settings);
     let engine = lc0::start(&args.lc0, &config).await.unwrap_or_else(|e| panic!("cannot start {}: {e}", level.id));
