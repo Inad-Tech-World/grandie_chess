@@ -18,9 +18,11 @@ const BASE_URL: &str = match option_env!("GRANDIE_NEKEPAY_URL") {
 ///
 /// Empty means premium is off in this build: every feature is free, as it
 /// was before Nekepay. Gating starts once a key is set.
+///
+/// The key below is the production key, made on 2026-12-26.
 const PUBLIC_KEY: &str = match option_env!("GRANDIE_NEKEPAY_PUBKEY") {
     Some(key) => key,
-    None => "",
+    None => "J708eROZuow3RGXZfcdTiyxpuI0SPEtjnR7ahsFXzeY",
 };
 
 #[derive(Debug, Clone)]
